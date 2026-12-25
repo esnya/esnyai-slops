@@ -1,0 +1,36 @@
+<!doctype html><html lang="ja"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>そら字幕 ｜ ローカル通訳</title>
+<style>
+*{box-sizing:border-box}body{background:#0c1725;color:#f1f6fa;font:16px/1.6 system-ui;margin:6vh auto;padding:0 5%;max-width:1050px}
+header,nav,footer{display:flex;flex-wrap:wrap;align-items:center;gap:12px}header{justify-content:space-between}h1{font-size:26px}small,footer,#state{color:#97b3ca}small{letter-spacing:.1em}
+button,select,label{border:1px solid #446078;border-radius:10px;background:#192e44;color:inherit;padding:10px 16px;font:inherit;cursor:pointer}
+#boot,#mic{background:#7de7cf;color:#102638;font-weight:700}button:disabled,fieldset:disabled label{opacity:.4;cursor:default}
+.pick{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}select{max-width:100%}fieldset{margin:12px 0;padding:0;border:none}main{background:#13253a;border-radius:20px;padding:5%;margin:24px 0;min-height:270px}
+article{border-bottom:1px solid #304860;padding:16px 0;overflow-wrap:anywhere}main article{border:0}strong{display:block;font-size:clamp(23px,4vw,39px);line-height:1.3;margin:12px 0}section strong{font-size:22px}
+.tail{color:#ffcf85}em{color:#ffcf85;font-style:normal;font-size:14px}.done em,b{color:#7de7cf}footer{justify-content:space-between}#error{color:#ffb69b}#file{width:1px;opacity:0}label:focus-within{outline:2px solid white}
+</style>
+<header><h1>そら字幕</h1><small id=device>English → 日本語　 /　 CPU</small></header>
+<div id=state role=status>オフラインで音声を認識・翻訳します</div>
+<select hidden id=engine><option value=fast>英語</option></select><select hidden id=quality><option value=standard>標準</option></select><select hidden id=lang><option value=ja>日本語</option></select>
+<nav><button id=boot disabled>読込中…</button><button id=pause hidden>一時停止</button><button id=stop hidden>停止・確定</button></nav>
+<fieldset disabled id=controls><nav><button id=mic>マイク開始</button><select id=inputs aria-label="マイク"><option value="">既定のマイク</option></select><label>音声ファイル<input type=file id=file accept="audio/*"></label></nav></fieldset>
+<div id=error role=alert></div>
+<main id=live aria-live=polite><b>字幕を待っています</b><p>発話中は原文と訳を更新します。英語専用です。日本語を含む音声は誤認識します。</p></main>
+<footer><meter id=level min=0 max=1 value=0 aria-label="入力音量"></meter><span id=lag></span><span id=metrics></span></footer>
+<details id=settings><summary>出力と履歴の設定</summary>
+<nav>保持件数<select id=limit><option>20</option><option selected>100</option><option>300</option></select>表示<select id=view><option value=both>英語と日本語</option><option value=en>日本語のみ</option></select></nav>
+<p>履歴はこのタブのメモリ内のみ。音声は保存しません。</p>
+<div id=offline>この版はブラウザ専用です。</div>
+<div id=bridge hidden><b>OSC ・ UDP</b><nav>
+<input id=host aria-label="宛先IPv4" value="127.0.0.1" size=14><input id=port type=number aria-label="宛先ポート" value=9000 min=1 max=65535>
+<input id=addr aria-label="OSCアドレス" value="/caption" size=14>
+<select id=when><option value=final>確定のみ</option><option value=all>暫定と確定</option></select>
+<select id=content><option value=en>日本語訳</option><option value=ja>原文</option><option value=both>原文＋訳</option></select>
+<button id=enable>送信開始</button></nav><p id=osc>送信オフ</p><small>指定した1宛先へ平文で送信。UDPは配達を保証しません。</small></div></details>
+<header><h3>確定履歴　<small id=count>0</small></h3><nav><button id=save>JSON保存</button><button id=clear>消去</button></nav></header>
+<section id=history></section>
+<style>
+body{margin:3vh auto;max-width:1080px}main{min-height:180px;margin:12px 0;border:1px solid #28435e}main strong{font-size:clamp(28px,4.8vw,52px)}section{max-height:39vh;overflow:auto}section strong{font-size:19px}#state{margin-bottom:14px}input,select,button{max-width:100%;font:inherit}input{background:#142a41;color:#fff;padding:9px;border:1px solid #456;border-radius:8px}#inputs{max-width:min(100%,280px)}#port{width:105px}details{padding:12px 0;border-top:1px solid #294258;margin-top:12px}summary{cursor:pointer;color:#8de4d6}details nav{margin-top:12px}button{padding:9px 14px}#stop{background:#ffccb4;color:#321916}meter{max-width:100%;width:125px}.english article>span{display:none}#error{overflow-wrap:anywhere}#history article{padding:10px 4px}#history small{font-size:13px}#file{padding:0;border:0}article{overflow-wrap:anywhere}fieldset{min-width:0}#osc{overflow-wrap:anywhere}
+</style>
+
+<details><summary>モデルとライセンス</summary><p>ローカル推論。使用するモデル・外部ライブラリはそれぞれのライセンスに従います。<a href="THIRD_PARTY.md">第三者ライセンス</a></p></details>

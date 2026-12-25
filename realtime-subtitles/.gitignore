@@ -1,0 +1,9 @@
+cache/
+dist/
+*.wav
+*.mp3
+*.ogg
+*.log
+*.ndjson
+*.part
+__pycache__/

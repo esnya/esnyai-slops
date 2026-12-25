@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Talkbot</title>
+<link rel="stylesheet" href="./style.css">
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13v6m6-13v20m6-23v26m6-21v16m6-11v6"/></svg>Talkbot</div>
+ <nav aria-label="会話モード"><button id="solo" aria-pressed="true">会話</button><button id="duo" aria-pressed="false">AI同士</button></nav>
+ <button id="options" title="設定" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h9m4 0h5"/><circle cx="11" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button>
+</header>
+<main>
+ <section id="people" aria-label="キャラクター"></section>
+ <div id="status" role="status">読み込み中</div>
+ <progress id="load" max="100" aria-label="モデルの準備"></progress>
+ <div id="log" role="log" aria-label="会話"></div>
+ <div id="partial"></div>
+ <form id="compose">
+  <button type="button" id="mic" aria-label="マイク" title="マイク" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button>
+  <input id="msg" maxlength="180" autocomplete="off" placeholder="メッセージ" aria-label="メッセージ">
+  <button type="button" id="stop" title="停止" aria-label="停止" hidden><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg></button>
+  <button id="send" title="送信" aria-label="送信" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
+ </form>
+</main>
+<dialog id="prefs">
+ <form method="dialog"><h2>設定</h2><button aria-label="閉じる">✕</button></form>
+ <label>名前を呼ばれた時だけ応答<input id="addressed" type="checkbox"></label>
+ <label>読み上げ<input id="sound" type="checkbox" checked></label>
+ <label>AI同士の接続<select id="link"><option value="pcm">音声</option><option value="text">テキスト</option></select></label>
+ <label>発話数<select id="limit"><option>6</option><option selected>20</option><option>40</option><option>80</option><option value="0">無制限</option></select></label>
+ <button id="export">ログ保存</button><button id="wav" hidden>音声保存</button><button id="clear">会話をリセット</button>
+ <small id="info"></small>
+</dialog>
+<script src="./lib/vosk.js"></script><script type="module" src="./main.js"></script>
+</body></html>

@@ -1,0 +1,12 @@
+site/lib/
+site/models/
+site/turn-model.json
+site/readings.local.json
+node_modules/
+__pycache__/
+*.wav
+*.gguf
+*.onnx
+*.tar.gz
+*.log
+*-session.json

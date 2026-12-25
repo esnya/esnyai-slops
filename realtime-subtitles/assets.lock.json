@@ -1,0 +1,213 @@
+{
+  "version": "Duo2-source-only-candidate",
+  "references": {
+    "english": {
+      "file": "Sora-English-2.html",
+      "sha256": "80655b3269061fe0a206206f5de5a909b8c2d86793c53b51425f765e5ccb118d"
+    },
+    "hybrid": {
+      "file": "Sora-Hybrid-2.html",
+      "sha256": "9bf5b2c4a239f3f0e8dd0b0f0cb9e9f4515cf40d30bd1b35159d56854210cf8e"
+    }
+  },
+  "packages": {
+    "bergamot": {
+      "version": "0.4.9",
+      "resolved": "https://registry.npmjs.org/@browsermt/bergamot-translator/-/bergamot-translator-0.4.9.tgz",
+      "integrity": "sha512-bNuuCwM/JnsIYQCKXcYKFT4Qc5vLMoB8Nbvz8ReIgs7xzebK8Sa+R8iEK8mLvNBe/WaZ6zrPaUQilLsRT/ea8Q==",
+      "license": "MPL-2.0"
+    },
+    "onnxruntime": {
+      "version": "1.23.2",
+      "resolved": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.23.2.tgz",
+      "integrity": "sha512-T09JUtMn+CZLk3mFwqiH0lgQf+4S7+oYHHtk6uhaYAAJI95bTcKi5bOOZYwORXfS/RLZCjDDEXGWIuOCAFlEjg==",
+      "license": "MIT"
+    },
+    "chibi-runtime": {
+      "version": "0.4.0",
+      "resolved": "https://registry.npmjs.org/chibi-runtime/-/chibi-runtime-0.4.0.tgz",
+      "integrity": "sha512-mbADmMsZLA6pE0DHr7aT2u4OhN7yuFgleuocT1r9SfMkeeYauII7rJWoaGcH04C4K/WU3ROR4k0oqASJyMZ+7w==",
+      "license": "Apache-2.0"
+    }
+  },
+  "assets": {
+    "tap.js": {
+      "sha256": "a273675dcd28516e35899e7bb0df203f40157b2ff4e012d8837c7c6354178136",
+      "bytes": 397,
+      "source": "src/shared/tap.js"
+    },
+    "bg": {
+      "sha256": "748b2418418a2ffc6e70721aeb10098d8e6fb589ea156b91f4ae8bc3490d8f7a",
+      "bytes": 80474,
+      "package": "bergamot"
+    },
+    "bw": {
+      "sha256": "95a2b58dd6773bf1b3f345d71f9149928b9f75f4ec9c9064c0b3e42c298671b2",
+      "bytes": 5174294,
+      "package": "bergamot"
+    },
+    "worker": {
+      "sha256": "bdbdc82c3e57965ed20979c3bf0a3c8ddc60c4cb112f17487fba8ab8f25cc77b",
+      "bytes": 17117,
+      "source": "src/vendor/bergamot-worker.js"
+    },
+    "en-decoder": {
+      "sha256": "21e2a2acd961b3ac72f55be2f10f1a285e1b0b0ba010d7c0b6eab141411b163c",
+      "bytes": 539499,
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/decoder-epoch-99-avg-1.int8.onnx"
+    },
+    "en-encoder": {
+      "sha256": "3810755ce7c3ab26b42a8bcf39d191308fa27fb0f53358823ba46141d03b7eb3",
+      "bytes": 42845182,
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/encoder-epoch-99-avg-1.int8.onnx"
+    },
+    "en-joiner": {
+      "sha256": "e085d73b593cf9b0707f370dbd656d58327d3fe36d80d849202ef81df02cb01e",
+      "bytes": 259572,
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/joiner-epoch-99-avg-1.int8.onnx"
+    },
+    "en-tokens": {
+      "sha256": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+      "bytes": 5048,
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/tokens.txt"
+    },
+    "enja-srcvocab": {
+      "sha256": "970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889",
+      "bytes": 796275,
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/cdea5422-fe0d-4941-a653-ca090423e8f8.spm"
+    },
+    "enja-model": {
+      "sha256": "59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562",
+      "bytes": 43849787,
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/4e19636e-4644-4072-8a05-9ef695d4a3ae.bin"
+    },
+    "enja-trgvocab": {
+      "sha256": "3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1",
+      "bytes": 827144,
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/5c1a663f-5736-4100-b681-c6737fe79cb5.spm"
+    },
+    "enja-lex": {
+      "sha256": "edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f",
+      "bytes": 4128360,
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/87258444-8fac-4d3c-a175-9275e9d10ffa.bin"
+    },
+    "ortm": {
+      "sha256": "90a557d15c02bac4504d95b67f431d8594635ed2a0a62a7f2cd83d090ff91d3e",
+      "bytes": 20321,
+      "package": "onnxruntime"
+    },
+    "ortw": {
+      "sha256": "45eaee27761ad883742a8d4b8fce1538d60ce43b51adf1726fafccc59b8c1a15",
+      "bytes": 11905541,
+      "package": "onnxruntime"
+    },
+    "english:asr": {
+      "sha256": "96d95fb84aeac935344b8b7a3fb803930c84e8c04301879c759f00063a45320f",
+      "bytes": 54838,
+      "sourceParts": [
+        "src/vendor/ort-prefix.js",
+        "src/english/asr.js"
+      ]
+    },
+    "koen-model": {
+      "sha256": "7cb30cbc0a86e242084756445268a2346136771c92b884d9b4ebb077f67d5507",
+      "bytes": 43977787,
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/bf6d1f85-351f-4934-934d-8a7b0d118270.bin"
+    },
+    "koen-lex": {
+      "sha256": "b26291f063ce216a74239275f0485534a38111203e59d42a2a56ba62d6eeb196",
+      "bytes": 8617516,
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/66a51334-41dd-4f08-bd22-6016035d6904.bin"
+    },
+    "koen-vocab": {
+      "sha256": "1c72b740ab793cdc3a8f16913dd6b4e806c77421077dd2d85edeb7be38418598",
+      "bytes": 1410063,
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/409950da-3a7f-4a0a-bd3e-9f655d7150eb.spm"
+    },
+    "mixed-generation": {
+      "sha256": "f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1",
+      "bytes": 3772,
+      "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/generation_config.json"
+    },
+    "mixed-decoder": {
+      "sha256": "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3",
+      "bytes": 30719241,
+      "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx"
+    },
+    "mixed-encoder": {
+      "sha256": "2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19",
+      "bytes": 10124990,
+      "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx"
+    },
+    "mixed-vocab": {
+      "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+      "bytes": 1036584,
+      "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/vocab.json"
+    },
+    "hybrid:asr": {
+      "sha256": "698bf97deef46b8510ae382f57f3b80f958cd41ceb46e4483d9b381d7ce42697",
+      "bytes": 56822,
+      "sourceParts": [
+        "src/vendor/ort-prefix.js",
+        "src/hybrid/asr.js"
+      ]
+    },
+    "chibi": {
+      "sha256": "bdf20f38572f970f72bda717acc3f0024db5cf0cf1217483dd848fe472cd50f1",
+      "bytes": 30045184,
+      "url": "https://huggingface.co/simulacra-inc/chibi-asr/resolve/bee9f64dd4298ae1edae0ddcab22ff058512387f/chibi-runtime/chibi-asr-int8.gguf"
+    },
+    "chibiW": {
+      "sha256": "11d920514e2bc84df4b68d75b9c8b68fb986f543e529423c829b21b56325017f",
+      "bytes": 309458,
+      "package": "chibi-runtime"
+    },
+    "chibiJS": {
+      "sha256": "2227ad6074c4894640481af03a69f1ac25d355a6ba1052e5cf99b59d659ecd40",
+      "bytes": 12154,
+      "source": "src/vendor/chibi-worker.js"
+    }
+  },
+  "modes": {
+    "english": [
+      "tap.js",
+      "bg",
+      "bw",
+      "worker",
+      "en-decoder",
+      "en-encoder",
+      "en-joiner",
+      "en-tokens",
+      "enja-srcvocab",
+      "enja-model",
+      "enja-trgvocab",
+      "enja-lex",
+      "ortm",
+      "ortw",
+      "english:asr"
+    ],
+    "hybrid": [
+      "tap.js",
+      "bg",
+      "bw",
+      "worker",
+      "enja-srcvocab",
+      "enja-model",
+      "enja-trgvocab",
+      "enja-lex",
+      "koen-model",
+      "koen-lex",
+      "koen-vocab",
+      "mixed-generation",
+      "mixed-decoder",
+      "mixed-encoder",
+      "mixed-vocab",
+      "ortm",
+      "ortw",
+      "hybrid:asr",
+      "chibi",
+      "chibiW",
+      "chibiJS"
+    ]
+  }
+}
