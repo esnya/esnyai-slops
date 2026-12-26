@@ -26,6 +26,7 @@ jobs:
       - name: Build site
         run: |
           node realtime-subtitles/tests/pages-smoke.mjs
+          node realtime-subtitles/tests/partial-smoke.mjs
           python3 realtime-subtitles/tests/pages-build-smoke.py
           node --test full-duplex-talkbot/test/*.mjs
           mkdir _site

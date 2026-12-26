@@ -145,8 +145,8 @@
       "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/vocab.json"
     },
     "hybrid:asr": {
-      "sha256": "698bf97deef46b8510ae382f57f3b80f958cd41ceb46e4483d9b381d7ce42697",
-      "bytes": 56822,
+      "sha256": "ab5748d20bb67c72f44ceb9ad1952c82795ffb903c0c512c5e59bd41cccdfd83",
+      "bytes": 57253,
       "sourceParts": [
         "src/vendor/ort-prefix.js",
         "src/hybrid/asr.js"

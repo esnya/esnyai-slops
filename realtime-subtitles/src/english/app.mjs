@@ -964,10 +964,11 @@ function update(data){
   current=document.createElement('article')
   current.innerHTML='<em></em><strong></strong><span></span>'
   $('live').replaceChildren(current)
-  row={el:current,rev:0}
+  row={el:current,rev:0,finalPending:false}
   rows.set(id,row)
  }
  const rev=++row.rev
+ if(final)row.finalPending=true
  const [badge,out,src]=row.el.children
  const same=src.textContent===text
  const sourceDelta=revision(src.textContent,text)
@@ -977,12 +978,12 @@ function update(data){
   tail.textContent=sourceDelta.append
   src.replaceChildren(Array.from(text).slice(0,sourceDelta.keep).join(''),tail)
  }else src.textContent=text
- badge.textContent=final?'認識終了 ・ 翻訳中':'暫定 ・ 更新中'
- if(!same)out.textContent='…'
+ badge.textContent=final?'翻訳中':''
+ if(!out.textContent && !same)out.textContent='…'
  const item={...data,sourceDelta,queued:stamp(),rev,type:'asr'}
  if(!final && text.length<2){out.textContent="";emit(item);return}
  emit(item)
- if(active?.id===id && active.text!==text)active.controller.abort()
+ // Let a running translation finish; its worker cannot interrupt decoding. Keep only the newest queued revision.
  for(let i=queue.length-1;i>=0;i--)if(queue[i].id===id)queue.splice(i,1)
  queue.push(item)
  drain()
@@ -999,6 +1000,7 @@ async function drain(){
  const [badge,out]=row.el.children
  const controller=new AbortController()
  active={id,text,controller}
+ let published=false
  try{
  const started=stamp()
  const key=JSON.stringify([$('lang').value,text])
@@ -1008,13 +1010,13 @@ async function drain(){
   if(cache.size>=48)cache.delete(cache.keys().next().value)
   cache.set(key,result)
  }
- if(row.rev!==rev)return
+ if(row.rev!==rev && (row.finalPending || row.el!==current))return
  const latency=final?Math.round(performance.now()-offset-end):undefined
 
  row.el.classList.toggle('done',final)
  out.textContent=result||'（結果なし）'
  const painted=stamp()
- badge.textContent=final?'確定 ・ '+Math.round(painted-job.voiceAt)+' ms':'暫定 ・ 文末で意味が変わることがあります'
+ badge.textContent=final?'確定 ・ '+Math.round(painted-job.voiceAt)+' ms':''
  const {voiceAt,received,began,recognized,queued}=job
  const timing=final?Object.fromEntries(Object.entries({
   input:voiceAt-performance.timeOrigin-offset-end,
@@ -1028,11 +1030,12 @@ async function drain(){
  }).map(([k,v])=>[k,Math.round(v)])):undefined
  const targetDelta=revision(row.previous,result)
  row.previous=result
+ published=true
  emit({...job,type:'caption',result,audioClockLatency:latency,latency:timing?.observed,timing,cacheHit,targetDelta})
  }catch(e){
  if(row.rev===rev){badge.textContent='翻訳失敗';fail(e);emit({...job,type:'error',error:String(e)})}
  }finally{
- if(row.rev!==rev)emit({...job,type:'discard'})
+ if(!published && row.rev!==rev)emit({...job,type:'discard'})
  if(final)rows.delete(id)
  active=null;drain()
  }

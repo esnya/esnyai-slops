@@ -68,13 +68,15 @@ async function decode(x){
  const text=new TextDecoder().decode(Uint8Array.from(output.flatMap(i=>vocab[i]))).trim()
  return {text,lang}
 }
-function reset(){prefix=null;energy=[];nextScan=2600;used=0;first=null;last=0}
+let nextPreview=1500,lastText='',lastLang
+function previewDelay(cost){return Math.max(900,Math.ceil(cost*3/100)*100)}
+function reset(){prefix=null;energy=[];nextScan=2600;nextPreview=1500;used=0;first=null;last=0;lastText='';lastLang=undefined}
 async function run(final){
  if(first==null)return
  if(voice-first>240){
   let {text,lang}=await paired(buffer.subarray(0,used),final)
   if(text.includes('�')||/(.{1,28})\1{3,}/u.test(text))text='（認識不明）'
-  if(text||last){postMessage({id,text,detected:lang,final,start:first,end:voice,voiceAt,received,began,recognized:stamp()});last=elapsed;if(final)id++}
+  if((text||last)&&(final||text!==lastText||lang!==lastLang)){postMessage({id,text,detected:lang,final,start:first,end:voice,voiceAt,received,began,recognized:stamp()});last=elapsed;lastText=text;lastLang=lang;if(final)id++}
  }
  if(final)reset()
 }
@@ -93,7 +95,12 @@ async function handle(d){
   if(ack>=256){postMessage({ack});ack=0}
   if(first==null){if(used>4800){buffer.copyWithin(0,used-3200,used);used=3200}continue}
   if((self.split&&elapsed-first>=5600&&elapsed-voice>=56)||elapsed-voice>=480||elapsed-first>=14900||(elapsed-first>7500&&elapsed-voice>=230))await run(true)
-  else if(self.pair&&!prefix&&elapsed-first>=nextScan){nextScan=elapsed-first+160;await run(false)}else if(!self.pair&&!last&&elapsed-first>=4600&&elapsed-voice<64&&stamp()-received<300)await run(false)
+  else if(self.pair&&!prefix&&elapsed-first>=nextScan){nextScan=elapsed-first+160;await run(false)}
+   else if(!self.pair&&elapsed-first>=nextPreview&&elapsed-voice<64&&stamp()-received<300){
+    const started=stamp();await run(false)
+    // Full-window recognizer is expensive. Back off proportionally to measured decoding time.
+    nextPreview=elapsed-first+previewDelay(stamp()-started)
+   }
  }
 }
 let chain=Promise.resolve()
