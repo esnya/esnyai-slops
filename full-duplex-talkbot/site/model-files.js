@@ -1,7 +1,8 @@
+import {acquireModel,modelSources,missingBytes,sizeText} from './model-download.js'
 export const modelNames=['gemma4.gguf','japanese.tar.gz','yomi.gguf','words.tsv','tts.gguf']
 
 // File objects are retained, not copied, read or sent over the network.
-export function selectedModels(files){
+export function partialModels(files){
  const result={}
  for(const file of files){
   if(!modelNames.includes(file.name))continue
@@ -9,31 +10,69 @@ export function selectedModels(files){
   if(!file.size)throw Error('空のファイルです：'+file.name)
   result[file.name]=file
  }
+ return result
+}
+export function selectedModels(files){
+ const result=partialModels(files)
  const missing=modelNames.filter(name=>!result[name])
  if(missing.length)throw Error('不足：'+missing.join('、'))
  return result
 }
 
-export function chooseModels(doc){
+export function chooseModels(doc,manager,acquire=acquireModel){
  const section=doc.getElementById('model-files')
  const input=doc.getElementById('model-input')
  const start=doc.getElementById('model-start')
+ const cancel=doc.getElementById('model-cancel')
  const msg=doc.getElementById('model-message')
  section.hidden=false
  doc.getElementById('model-threads').textContent=globalThis.crossOriginIsolated
   ?'CPUで実行します。'
   :'PagesではCPU 1スレッドになります。速度を重視する場合はローカル版を使ってください。'
- let models
+ let manual={},downloaded={},controller,valid=true
+ const models=()=>({...downloaded,...manual})
+ const update=()=>{
+  const bytes=missingBytes(models())
+  start.textContent=bytes?(Object.keys(models()).length?'不足分を取得して開始':'モデルを取得して開始')+'（最大 '+sizeText(bytes)+'）':'モデルを読み込む'
+  start.disabled=!valid||!!controller
+ }
  input.addEventListener('change',()=>{
-  models=undefined
-  try {models=selectedModels(input.files);msg.textContent='5ファイルを選択済み'}
-  catch(e){msg.textContent=e.message}
-  start.disabled=!models
+  valid=true
+  try{
+   manual=partialModels(input.files)
+   msg.textContent=Object.keys(manual).length+'ファイルを選択済み'
+  }catch(e){manual={};valid=false;msg.textContent=e.message}
+  update()
  })
+ cancel.addEventListener('click',()=>controller?.abort())
+ update()
  return new Promise(resolve=>{
-  start.addEventListener('click',()=>{
-   if(!models)return
-   section.hidden=true;resolve(models)
-  },{once:true})
+  start.addEventListener('click',async()=>{
+   if(!valid||controller)return
+   controller=new AbortController()
+   const {signal}=controller
+   start.disabled=input.disabled=true
+   cancel.hidden=false
+   let name=''
+   try{
+    // Obtain the small required files first. The largest file is last.
+    for(name of Object.keys(modelSources)){
+     if(models()[name])continue
+     msg.textContent=name+' を取得中'
+     downloaded[name]=await acquire(name,manager,(n,total)=>{
+      msg.textContent=name+(n===null?' を変換中':'　'+Math.min(100,Math.floor(n/total*100))+'%')
+     },signal)
+    }
+    signal.throwIfAborted()
+    section.hidden=true
+    resolve(models())
+   }catch(e){
+    msg.textContent=signal.aborted?'取得を中止しました。':name+'：'+e.message+'。再試行するか手元のファイルを選択してください。'
+   }finally{
+    controller=undefined
+    input.disabled=false;cancel.hidden=true
+    update()
+   }
+  })
  })
 }

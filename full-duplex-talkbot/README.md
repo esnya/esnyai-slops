@@ -4,7 +4,7 @@
 
 ## GitHub Pages
 
-ブラウザ版は手元に用意した下記5ファイルをまとめて選択して読み込みます。ページにモデルは同梱せず、ファイルはブラウザ内で使用します。ChromeまたはEdge推奨。Pagesの通常配備はcross-origin isolationが無いためCPU 1スレッドで動作し、ローカル版より遅くなります（実モデルでのPagesの速度・会話は未検証）。Voskはブラウザ内にモデルをキャッシュするため、不要ならサイトデータを消去してください。
+ブラウザ版はボタンで配布元からモデルを取得します（最大3.17 GB）。Gemmaは固定版のwllamaキャッシュを再利用します。自動取得するGemmaはGoogle Gemma 4 E2B-itをUnslothがQ4_K_Mに変換した[固定版](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/tree/0314792d7f1f7e229411f620751375812bb9faf2)です。以前の実験の重みと同一バイト・品質かは未確認です。手元に用意した下記5ファイルの一部または全部を選択して取得を省略することもできます。ページにモデルは同梱せず、ファイルはブラウザ内で使用します。ChromeまたはEdge推奨。Pagesの通常配備はcross-origin isolationが無いためCPU 1スレッドで動作し、ローカル版より遅くなります（実モデルでのPagesの速度・会話は未検証）。Voskはブラウザ内にモデルをキャッシュするため、不要ならサイトデータを消去してください。
 
 ## ローカル版の起動
 
@@ -13,7 +13,7 @@
 
 | ファイル | モデル |
 |---|---|
-| `gemma4.gguf` | Gemma 4 E2B Q4_K_M GGUF（[Gemma利用条件](https://ai.google.dev/gemma/terms)） |
+| `gemma4.gguf` | Gemma 4 E2B Q4_K_M GGUF（[Gemma 4ライセンス（Apache-2.0）](https://ai.google.dev/gemma/docs/gemma_4_license)） |
 | `japanese.tar.gz` | [Vosk small Japanese 0.22](https://alphacephei.com/vosk/models) を [vosk-browser用モデル構造](https://github.com/ccoreilly/vosk-browser) でtar.gz化 |
 | `yomi.gguf`、`words.tsv` | [chibi-yomi 0.4.0対応版](https://huggingface.co/simulacra-inc/chibi-yomi/tree/d76d99c3c193db5bdd3086cb1723e80fb70749fd) の `chibi-runtime/chibi-yomi-int4.gguf` と `words.tsv` |
 | `tts.gguf` | [chibi-tts 0.4.0対応版](https://huggingface.co/simulacra-inc/chibi-tts/tree/f1d97065f3bd87586e2af41aef24e9acc8569c95) の `chibi-runtime/chibi-tts-int4.gguf` |

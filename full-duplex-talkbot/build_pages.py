@@ -7,7 +7,7 @@ from setup import install, root
 
 # Explicit list: do not copy site/models, local overrides or ignored files.
 STATIC = """NOTICE.txt anchors.js avatar.js capture.js cast.json context.js
-decision.js engine.js index.html jobs.js listener.js main.js model-files.js
+decision.js engine.js index.html jobs.js listener.js main.js model-files.js model-download.js vosk-archive.js
 reading.js readings.json recognition.js style.css tape.js voice.js""".split()
 
 def build(out):

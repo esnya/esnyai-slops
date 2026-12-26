@@ -243,7 +243,7 @@ try{
   $('load').hidden=true
   $('people').hidden=$('compose').hidden=true
   status('モデルの選択待ち')
-  models=await chooseModels(document)
+  models=await chooseModels(document,engine.llm.modelManager)
   $('people').hidden=$('compose').hidden=false
   $('load').hidden=false
   status('読み込み中')

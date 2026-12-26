@@ -1,6 +1,6 @@
 Full-Duplex Talkbot — 自作部分 MIT
 詳細は NOTICE.md（リポジトリのプロジェクトルート、Pagesの配布物ルート）。
-Gemma 4 E2B Q4_K_M (user's local copy) https://ai.google.dev/gemma/terms
+Gemma 4 E2B Q4_K_M (user's local copy) https://ai.google.dev/gemma/docs/gemma_4_license
 wllama 4.1.0 (MIT) https://github.com/ngxson/wllama — lib/wllama-LICENCE.txt
 vosk-browser 0.0.8 (Apache-2.0) https://github.com/ccoreilly/vosk-browser
 Vosk small Japanese 0.22 (user's local model) https://alphacephei.com/vosk/models

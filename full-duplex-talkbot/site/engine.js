@@ -66,7 +66,7 @@ export class Engine {
   }
   return audio
  }
- // Keep the 3.43 GB weights shared. Each client keeps its own conversation.
+ // Keep the model weights shared. Each client keeps its own conversation.
  async generate(messages,slot,signal,token,limit=88,options={}){
   const run=async()=>{
    if(signal.aborted)return
