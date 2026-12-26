@@ -16,5 +16,5 @@
 | Bergamot | npm 0.4.9、内包WASMのversion v0.4.5+4917c11 / MPL-2.0 | https://github.com/browsermt/bergamot-translator ・ https://www.npmjs.com/package/@browsermt/bergamot-translator |
 | Firefox Translations en→ja 2.3、ko→en 2.1モデル | MPL-2.0 | https://github.com/mozilla/translations ・ https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records |
 
-配布物の全部を MIT と扱わないでください。モデル重みを含む生成HTMLの第三者への再配布・Pages公開は、ONNX変換版のライセンス確認後に行います。取得元・SHA-256・npm integrity は
+配布物の全部を MIT と扱わないでください。モデル重みを含むローカル生成HTMLの第三者への再配布は、ONNX変換版のライセンス確認後に行います。Pages はモデルを配布せず、利用者のブラウザが固定された元配布URLから取得します（手動指定も可）。Pages に配布するブラウザ実行ライブラリは上記のライセンスに従います。対応するソースは source/ および上記 npm 元配布元（各固定版）を参照してください。取得元・SHA-256・npm integrity は
 `assets.lock.json` に固定。PLaMo、FLEURS、試験音声、測定ログ、画像、リプレイは同梱しません。

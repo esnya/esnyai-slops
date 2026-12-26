@@ -1,0 +1,51 @@
+name: Pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'pages/**'
+      - 'realtime-subtitles/**'
+      - 'full-duplex-talkbot/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - name: Build site
+        run: |
+          node realtime-subtitles/tests/pages-smoke.mjs
+          python3 realtime-subtitles/tests/pages-build-smoke.py
+          node --test full-duplex-talkbot/test/*.mjs
+          mkdir _site
+          cp pages/index.html _site/index.html
+          python3 realtime-subtitles/build_pages.py --out "$PWD/_site/realtime-subtitles"
+          python3 full-duplex-talkbot/build_pages.py --out "$PWD/_site/full-duplex-talkbot"
+          test -f _site/realtime-subtitles/index.html
+          test -f _site/full-duplex-talkbot/index.html
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

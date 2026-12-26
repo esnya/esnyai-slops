@@ -3,11 +3,13 @@ import {Engine,Talker,now} from './engine.js'
 import {Tape} from './tape.js'
 let tape=new Tape()
 import {avatar} from './avatar.js'
+import {chooseModels} from './model-files.js'
 const $=id=>document.getElementById(id)
 const requested=Number(new URLSearchParams(location.search).get('threads'))
 const threads=[4,6,8].includes(requested)?requested:(navigator.hardwareConcurrency>=12?8:4)
+const pages=document.body.dataset.modelSource==='files'
 const engine=new Engine(threads)
-if(new URLSearchParams(location.search).get('decision')!=='baseline'){
+if(!pages&&new URLSearchParams(location.search).get('decision')!=='baseline'){
  try{
   const response=await fetch(new URL('./turn-model.json',import.meta.url))
   if(!response.ok)throw Error('turn-model.json '+response.status)
@@ -236,7 +238,17 @@ function animate(){
 window.addEventListener('pagehide',()=>reset(false))
 show()
 try{
- const info=await engine.init(n=>{if(Number.isFinite(n)){$('load').value=n;status(n<100?'読み込み中　'+n+'%':'準備中')}})
+ let models
+ if(pages){
+  $('load').hidden=true
+  $('people').hidden=$('compose').hidden=true
+  status('モデルの選択待ち')
+  models=await chooseModels(document)
+  $('people').hidden=$('compose').hidden=false
+  $('load').hidden=false
+  status('読み込み中')
+ }
+ const info=await engine.init(n=>{if(Number.isFinite(n)){$('load').value=n;status(n<100?'読み込み中　'+n+'%':'準備中')}},models)
  status('準備中')
  const base=new Talker(engine,cards[names[0]],0,()=>{})
  base.enableJobs()
@@ -245,4 +257,7 @@ try{
  Object.assign(report,info,{turnSource:engine.turnModel?.source,decision:engine.turnModel?'mixed':'baseline',threads,ready:true,readyMs:Math.round(now()-start)})
  $('info').textContent='Gemma 4 E2B　/　CPU　/　'+(info.multithread?threads+' threads':'1 thread')
  ready=true;$('load').hidden=true;status('待機中');controls()
-}catch(e){fail(e)}
+}catch(e){
+ fail(e)
+ if(pages)status($('status').textContent+'。ファイルを選び直すには再読み込みしてください。')
+}

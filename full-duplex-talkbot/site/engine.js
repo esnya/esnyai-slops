@@ -17,7 +17,7 @@ export class Engine {
   this.voices=new Map()
   this.queue=new Map()
  }
- async init(progress){
+ async init(progress,models){
   const start=now()
   const speech=new Promise((resolve,reject)=>{
    const w=this.worker=new Worker(url('voice.js'),{type:'module'})
@@ -29,12 +29,25 @@ export class Engine {
     this.pending.delete(r.id)
     if(r.error)p.reject(Error(r.error));else p.resolve(r)
    }
+   // File objects are structured-cloned into the speech worker without reading
+   // or copying the full model on the main thread.
+   w.postMessage({init:true,files:models?{
+    'tts.gguf':models['tts.gguf'],'yomi.gguf':models['yomi.gguf'],'words.tsv':models['words.tsv']
+   }:null})
   })
-  this.asrReady=Vosk.createModel(url('models/japanese.tar.gz'),-1).then(model=>this.asr=model)
-  const llm=this.llm.loadModelFromUrl(url('models/gemma4.gguf'),{
-   prefill_assistant:true,n_gpu_layers:0,n_threads:this.threads,n_parallel:3,n_ctx:2048,n_batch:128,swa_full:true,
+  const asrUrl=models?URL.createObjectURL(models['japanese.tar.gz']):url('models/japanese.tar.gz')
+  // Vosk.createModel in 0.0.8 only waits for the "load" event; a failed
+  // archive emits "error" instead. Observe both so bad files cannot hang init.
+  this.asrReady=new Promise((resolve,reject)=>{
+   const model=new Vosk.Model(asrUrl,-1)
+   model.on('load',r=>r.result?resolve(model):reject(Error('Vosk model load failed')))
+   model.on('error',r=>reject(Error(r.error||'Vosk model load failed')))
+  }).then(model=>this.asr=model).finally(()=>{if(models)URL.revokeObjectURL(asrUrl)})
+  const config={
+   prefill_assistant:true,n_gpu_layers:0,n_threads:globalThis.crossOriginIsolated?this.threads:1,n_parallel:3,n_ctx:2048,n_batch:128,swa_full:true,
    progressCallback:({loaded,total})=>progress(Math.round(loaded/total*100))
-  })
+  }
+  const llm=models?this.llm.loadModel([models['gemma4.gguf']],config):this.llm.loadModelFromUrl(url('models/gemma4.gguf'),config)
   const [voices]=await Promise.all([speech,llm,this.asrReady])
   return {voices,loadMs:elapsed(start),multithread:this.llm.isMultithread()}
  }

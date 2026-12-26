@@ -6,4 +6,4 @@
 - Vosk Japanese 0.22 — Apache-2.0. [公式モデル一覧](https://alphacephei.com/vosk/models)。
 - Gemma 4のモデルは[Gemma利用条件](https://ai.google.dev/gemma/terms)に従います。MITの対象ではありません。
 
-[Apache License 2.0](licenses/Apache-2.0.txt)。モデル、実験用のデータ、配布済みランタイムのバイナリを本リポジトリに含めません。setup.pyは各npmの元配布物を取得し、SHA-512で確認してローカルに展開します。
+[Apache License 2.0](licenses/Apache-2.0.txt)。モデル、実験用のデータ、配布済みランタイムのバイナリを本リポジトリに含めません。setup.pyは各npmの元配布物を取得し、SHA-512で確認してローカルに展開します。Pagesにはブラウザ実行ライブラリのみを、各ライセンスとともに配布します。

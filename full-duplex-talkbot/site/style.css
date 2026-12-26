@@ -22,6 +22,16 @@ main{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;max-width
 .actor select{font-size:20px;text-align:center;border-radius:12px}
 #status,#partial,small{color:var(--muted);font-size:14px;text-align:center}
 #status{min-height:25px}
+#model-files{max-width:100%;max-height:60vh;overflow:auto;padding:16px 0}
+#model-files h2{font-size:19px;margin:0}
+#model-files p,#model-files label,#model-files details{font-size:14px;overflow-wrap:anywhere}
+#model-files p{margin:8px 0}
+#model-input{display:block;width:100%;font-size:14px}
+#model-start{border:1px solid var(--rule);padding:0 16px;color:white;background:var(--sea)}
+#model-start:enabled:hover{background:#114d45}
+#model-files a{color:var(--sea)}
+#model-files ul{padding-left:20px}
+#model-message{color:var(--muted)}
 progress{width:150px;height:5px;margin:10px auto;accent-color:var(--sea)}
 #log{flex:1;overflow:auto;scrollbar-width:thin;min-height:0;display:flex;flex-direction:column;gap:15px;padding:15px 6px;overflow-wrap:anywhere}
 #log>div{max-width:83%;align-self:flex-start}

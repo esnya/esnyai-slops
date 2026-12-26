@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 // Modified embedded Bergamot wrapper and application, extracted from verified Duo 2 source.
-const raw=id=>document.getElementById('bin-'+id).textContent
-function unpack(id){const s=raw(id);if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<v.length;i++)a[i]=v.charCodeAt(i);return a}
+const pageAsset=id=>globalThis.soraPageAssets?.get(id)
+const raw=id=>{
+ const bytes=pageAsset(id)
+ if(!bytes)return document.getElementById('bin-'+id).textContent
+ if(bytes.toBase64)return bytes.toBase64()
+ let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192))
+ return btoa(s)
+}
+function unpack(id){const bytes=pageAsset(id);if(bytes)return bytes.slice();const s=raw(id);if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<v.length;i++)a[i]=v.charCodeAt(i);return a}
 const blob=(id,type='text/javascript',prefix='')=>URL.createObjectURL(new Blob([prefix,unpack(id)],{type}))
 const dataBlob=blob
 const inlineURL=(id,mime='text/javascript')=>'data:'+mime+';base64,'+raw(id)

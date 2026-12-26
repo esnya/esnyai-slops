@@ -11,6 +11,23 @@
  <button id="options" title="設定" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h9m4 0h5"/><circle cx="11" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button>
 </header>
 <main>
+ <section id="model-files" hidden aria-labelledby="model-title">
+  <h2 id="model-title">モデルを選択</h2>
+  <p>手元の次の5ファイルをまとめて選択してください。モデルはアップロードしません。</p>
+  <label for="model-input">gemma4.gguf・japanese.tar.gz・yomi.gguf・words.tsv・tts.gguf</label>
+  <input id="model-input" type="file" multiple accept=".gguf,.gz,.tsv">
+  <button id="model-start" type="button" disabled>モデルを読み込む</button>
+  <p id="model-message" role="status" aria-live="polite"></p>
+  <details><summary>モデルの入手先</summary>
+   <ul>
+    <li>Gemma 4 E2B Q4_K_M GGUF: <a href="https://ai.google.dev/gemma/terms">Gemma利用条件</a></li>
+    <li><a href="https://alphacephei.com/vosk/models">Vosk small Japanese 0.22</a>（<a href="https://github.com/ccoreilly/vosk-browser">vosk-browser用tar.gz</a>）</li>
+    <li><a href="https://huggingface.co/simulacra-inc/chibi-yomi/tree/d76d99c3c193db5bdd3086cb1723e80fb70749fd">chibi-yomi</a> の chibi-runtime/chibi-yomi-int4.gguf と words.tsv</li>
+    <li><a href="https://huggingface.co/simulacra-inc/chibi-tts/tree/f1d97065f3bd87586e2af41aef24e9acc8569c95">chibi-tts</a> の chibi-runtime/chibi-tts-int4.gguf</li>
+   </ul>
+  </details>
+  <p id="model-threads"></p>
+ </section>
  <section id="people" aria-label="キャラクター"></section>
  <div id="status" role="status">読み込み中</div>
  <progress id="load" max="100" aria-label="モデルの準備"></progress>
