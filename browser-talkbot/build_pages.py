@@ -1,5 +1,7 @@
 """Build the static Pages app. No model, recordings or local data are copied."""
 import argparse
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -33,15 +35,25 @@ def build(out,cpu=DEFAULT_CPU):
     section=(root/'site/models.html').read_text('utf-8')
     markup=f'<link rel="stylesheet" href="./pages.css">\n<body data-model-source="files" data-runtime="{mode}">\n{section}'
     index.write_text(html.replace('<body>',markup,1),encoding='utf-8')
+    # Hold the JS graph until isolation is decided, before any file picker opens.
+    entry='<script type="module" src="./main.js"></script>'
+    assert html.count(entry)==1
+    bootstrap=(root/'site/startup.js').read_text('utf-8')
+    index.write_bytes(index.read_text('utf-8').replace(entry, '<script type="module">'+bootstrap+'</script>').encode())
     install(out)
     if cpu:
-        import hashlib
         for name,digest in CPU.items():
             data=(cpu/name).read_bytes()
             if hashlib.sha256(data).hexdigest()!=digest:
                 raise ValueError('unexpected CPU runtime '+name)
             (out/'lib'/name).write_bytes(data)
         shutil.copytree(root/'cpu-runtime/licenses',out/'licenses/cpu-runtime')
+    # Updating any runtime file also updates the service worker. No model or user data.
+    worker=out/'isolation.js'
+    assets={p.relative_to(out).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(out.rglob('*')) if p.is_file() and p!=worker
+            and p.suffix in ('.js','.mjs','.wasm','.html','.css','.json')}
+    worker.write_bytes(('const assets='+json.dumps(assets,sort_keys=True)+'\n').encode()+worker.read_bytes())
     for name in ('LICENSE', 'NOTICE.md'):
         shutil.copyfile(root / name, out / name)
     shutil.copytree(root / 'licenses', out / 'licenses',dirs_exist_ok=True)

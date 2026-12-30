@@ -1,4 +1,4 @@
-import {acquireModel,modelSources,missingBytes,sizeText} from './model-download.js'
+import {cachedModels,acquireModel,modelSources,missingBytes,sizeText} from './model-download.js'
 export const modelNames=['gemma4.gguf','japanese.tar.gz','yomi.gguf','words.tsv','tts.gguf']
 
 // File objects are retained, not copied, read or sent over the network.
@@ -27,13 +27,15 @@ export function chooseModels(doc,manager,acquire=acquireModel){
  const msg=doc.getElementById('model-message')
  section.hidden=false
  doc.getElementById('model-threads').textContent=globalThis.crossOriginIsolated
-  ?'CPUで実行します。'
-  :'現在は CPU 1 スレッドです。'
- let manual={},downloaded={},controller,valid=true
+  &&navigator.hardwareConcurrency>2?'CPU 並列処理で実行します。'
+  :'この環境では並列処理を利用できないため CPU 1 スレッドで実行します。'
+ const info=doc.getElementById('cache-info')
+ const warn=()=>{if(info)info.textContent='保存領域を利用できません。次回は再取得が必要です。'}
+ let cache={},manual={},downloaded={},controller,valid=true
  const models=()=>({...downloaded,...manual})
  const update=()=>{
-  const bytes=missingBytes(models())
-  start.textContent=bytes?(Object.keys(models()).length?'不足分を取得して開始':'モデルを取得して開始')+'（最大 '+sizeText(bytes)+'）':'モデルを読み込む'
+  const bytes=missingBytes({...cache,...models()})
+  start.textContent=bytes?(Object.keys(models()).length?'不足分を取得して開始':'モデルを取得して開始')+'（最大 '+sizeText(bytes)+'）':Object.keys(manual).length?'モデルを読み込む':'保存済みのモデルで開始'
   start.disabled=!valid||!!controller
  }
  input.addEventListener('change',()=>{
@@ -46,6 +48,8 @@ export function chooseModels(doc,manager,acquire=acquireModel){
  })
  cancel.addEventListener('click',()=>controller?.abort())
  update()
+ const inspect=()=>cachedModels(manager).then(found=>{if(!controller){cache=found;update()}}).catch(()=>{})
+ inspect()
  return new Promise(resolve=>{
   start.addEventListener('click',async()=>{
    if(!valid||controller)return
@@ -58,10 +62,10 @@ export function chooseModels(doc,manager,acquire=acquireModel){
     // Obtain the small required files first. The largest file is last.
     for(name of Object.keys(modelSources)){
      if(models()[name])continue
-     msg.textContent=name+' を取得中'
+     msg.textContent=name+(cache[name]?' を確認中':' を取得中')
      downloaded[name]=await acquire(name,manager,(n,total)=>{
-      msg.textContent=name+(n===null?' を変換中':'　'+Math.min(100,Math.floor(n/total*100))+'%')
-     },signal)
+      msg.textContent=name+(n===null?' を変換中':(cache[name]?' を確認中 ':'　')+Math.min(100,Math.floor(n/total*100))+'%')
+     },signal,warn,!!cache[name])
     }
     signal.throwIfAborted()
     section.hidden=true

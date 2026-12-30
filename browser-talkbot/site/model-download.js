@@ -21,8 +21,7 @@ export const modelSources={
 export const missingBytes=models=>Object.entries(modelSources).reduce((n,[name,spec])=>n+(models[name]?0:spec.bytes),0)
 export const sizeText=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB'
 
-export async function checkedSmall(spec,progress,signal){
- const response=await fetch(spec.url,{credentials:'omit',signal})
+async function verify(response,spec,progress,signal){
  if(response.status!==200||!response.body)throw Error('HTTP '+response.status)
  const reader=response.body.getReader(),bytes=new Uint8Array(spec.bytes)
  let offset=0
@@ -42,9 +41,43 @@ export async function checkedSmall(spec,progress,signal){
  return bytes
 }
 
+const cacheName='talkbot-small-v1'
+export async function checkedSmall(spec,progress,signal,warn=()=>{}){
+ const cache=await globalThis.caches?.open(cacheName).catch(()=>null)
+ const cached=await cache?.match(spec.url).catch(()=>null)
+ if(cached){
+  try{return await verify(cached,spec,progress,signal)}
+  catch(e){signal?.throwIfAborted();await cache.delete(spec.url).catch(()=>{})}
+ }
+ const response=await fetch(spec.url,{credentials:'omit',cache:'no-store',signal})
+ const bytes=await verify(response,spec,progress,signal)
+ if(cache)await cache.put(spec.url,new Response(bytes)).catch(warn)
+ else warn()
+ return bytes
+}
+export async function cachedModels(manager){
+ const found={}
+ const cache=await globalThis.caches?.open(cacheName).catch(()=>null)
+ const urls=new Set((await cache?.keys().catch(()=>[])||[]).map(r=>r.url))
+ for(const [name,spec] of Object.entries(modelSources))if(urls.has(spec.url))found[name]=true
+ if(await savedGemma(manager,modelSources['gemma4.gguf']))found['gemma4.gguf']=true
+ return found
+}
+async function savedGemma(manager,spec){
+ const list=await manager?.getModels?.().catch(()=>[])
+ return list?.find(m=>m.url===spec.url&&m.size===spec.bytes&&m.files.length===1&&m.files[0].metadata?.sha256===spec.sha)
+}
+
 // Wllama 4.1.0 streams large downloads into its origin's own model cache
 // (resume / reuse). Never create an ArrayBuffer for the entire 3.1 GB GGUF.
-export async function acquireGemma(manager,spec,progress,signal){
+export async function acquireGemma(manager,spec,progress,signal,cacheOnly=false){
+ const saved=await savedGemma(manager,spec)
+ if(saved){
+  const [file]=await saved.open()
+  signal?.throwIfAborted()
+  if(file?.size===spec.bytes){progress(spec.bytes,spec.bytes);return file}
+ }
+ if(cacheOnly)throw Error('保存済みモデルを開けません。取得容量を確認してください')
  const r=await fetch(spec.url.replace('/resolve/','/raw/'),{credentials:'omit',signal})
  if(!r.ok)throw Error('Gemmaメタデータ HTTP '+r.status)
  const pointer=await r.text()
@@ -60,10 +93,10 @@ export async function acquireGemma(manager,spec,progress,signal){
  return file
 }
 
-export async function acquireModel(name,manager,progress,signal){
+export async function acquireModel(name,manager,progress,signal,warn,cacheOnly){
  const spec=modelSources[name]
- if(name==='gemma4.gguf')return acquireGemma(manager,spec,progress,signal)
- const bytes=await checkedSmall(spec,progress,signal)
+ if(name==='gemma4.gguf')return acquireGemma(manager,spec,progress,signal,cacheOnly)
+ const bytes=await checkedSmall(spec,progress,signal,warn)
  signal?.throwIfAborted()
  if(name==='japanese.tar.gz'){
   progress(null,spec.bytes)
