@@ -17,10 +17,10 @@
 |---|---|
 | `gemma4.gguf` | Gemma 4 E2B Q4_K_M GGUF（[Gemma 4ライセンス（Apache-2.0）](https://ai.google.dev/gemma/docs/gemma_4_license)） |
 | `japanese.tar.gz` | [Vosk small Japanese 0.22](https://alphacephei.com/vosk/models) を [vosk-browser用モデル構造](https://github.com/ccoreilly/vosk-browser) でtar.gz化 |
-| `yomi.gguf`、`words.tsv` | [chibi-yomi 0.4.0対応版](https://huggingface.co/simulacra-inc/chibi-yomi/tree/d76d99c3c193db5bdd3086cb1723e80fb70749fd) の `chibi-runtime/chibi-yomi-int4.gguf` と `words.tsv` |
-| `tts.gguf` | [chibi-tts 0.4.0対応版](https://huggingface.co/simulacra-inc/chibi-tts/tree/f1d97065f3bd87586e2af41aef24e9acc8569c95) の `chibi-runtime/chibi-tts-int4.gguf` |
+| `yomi.gguf`、`words.tsv` | [chibi-yomi 0.6.0対応版](https://huggingface.co/simulacra-inc/chibi-yomi/tree/d76d99c3c193db5bdd3086cb1723e80fb70749fd) の `chibi-runtime/chibi-yomi-int4.gguf` と `words.tsv` |
+| `tts.gguf` | [chibi-tts 0.6.0対応版](https://huggingface.co/simulacra-inc/chibi-tts/tree/f1d97065f3bd87586e2af41aef24e9acc8569c95) の `chibi-runtime/chibi-tts-int4.gguf` |
 
-chibiの上記GGUFは同ランタイムのカタログ掲載版です。元の実験で使ったF32とは異なるため、音質・速度は未比較です。変換方法は[公式ランタイム](https://github.com/simulacra-inc/chibi-runtime)を参照してください。モデルは同梱しません。
+自動取得する読み推定・音声合成モデルは chibi-runtime 0.6.0 の公式カタログにある INT4 版です。2ファイルで計9,865,056バイト、別途 words.tsv が必要です。以前の F32 版を手動指定している場合、この3ファイルを選択から外すと INT4 版と辞書が取得されます。変換方法は[公式ランタイム](https://github.com/simulacra-inc/chibi-runtime)を参照してください。モデルは同梱しません。
 
 ## 静的サイトのビルド
 

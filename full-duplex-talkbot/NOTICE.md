@@ -2,7 +2,7 @@
 
 - wllama 4.1.0 — MIT, Xuan Son NGUYEN. [配布元](https://github.com/ngxson/wllama)、[ライセンス](licenses/wllama-MIT.txt)。
 - vosk-browser 0.0.8 — Apache-2.0. [配布元](https://github.com/ccoreilly/vosk-browser)。
-- chibi-runtime 0.4.0、chibi-yomi、chibi-tts — Apache-2.0. [ランタイム](https://github.com/simulacra-inc/chibi-runtime)、[yomi](https://huggingface.co/simulacra-inc/chibi-yomi)、[tts](https://huggingface.co/simulacra-inc/chibi-tts)。
+- chibi-runtime 0.6.0、chibi-yomi、chibi-tts — Apache-2.0. [ランタイム](https://github.com/simulacra-inc/chibi-runtime)、[yomi](https://huggingface.co/simulacra-inc/chibi-yomi)、[tts](https://huggingface.co/simulacra-inc/chibi-tts)。
 - Vosk Japanese 0.22 — Apache-2.0. [公式モデル一覧](https://alphacephei.com/vosk/models)。
 - Gemma 4 — Apache-2.0、Google DeepMind。[ライセンス](https://ai.google.dev/gemma/docs/gemma_4_license)、[Unsloth Q4_K_M固定版取得元](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/tree/0314792d7f1f7e229411f620751375812bb9faf2)。MITの対象ではありません。
 

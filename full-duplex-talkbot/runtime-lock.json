@@ -13,8 +13,8 @@
   },
   {
     "name": "chibi-runtime",
-    "version": "0.4.0",
-    "integrity": "sha512-mbADmMsZLA6pE0DHr7aT2u4OhN7yuFgleuocT1r9SfMkeeYauII7rJWoaGcH04C4K/WU3ROR4k0oqASJyMZ+7w==",
+    "version": "0.6.0",
+    "integrity": "sha512-Y7bPuyvwW4ReMxMNdWCyQKnn+fEHuL43Sl+W5zuDqS4ImLdBP82xIVmSVvuURmpD+TANBw1+ijMLc8T5NgClaQ==",
     "license": "Apache-2.0"
   }
 ]

@@ -7,6 +7,7 @@ function prepare(reader,{symbols,pitchValues,maxTokens},text,flag){
  function read(text){
   if(cancelled(flag))return
   const layer=JSON.parse(reader.read_layer1(text.normalize('NFKC').trim()))
+  if(layer.too_long){for(const part of shorter(text))read(part);return}
   const input=symbols.fromLayer1(layer.symbols,layer.pitch,pitchValues)
   if(!input)return
   if(input.ids.length>maxTokens-12){
