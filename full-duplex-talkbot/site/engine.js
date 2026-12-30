@@ -2,7 +2,7 @@ import {AudioFeed} from './recognition.js'
 import {decide,acousticFrame,endPause,hearing,addressed,semantic,clearSpeech} from './decision.js'
 import {Context} from './context.js'
 import {react,cueGain} from './listener.js'
-import {Jobs,route,classify,ideaPrompt,stillNeeded} from './jobs.js'
+import {Jobs,routeClock,classify,ideaPrompt,stillNeeded} from './jobs.js'
 import {Wllama} from './lib/engine.js'
 const url=p=>new URL(p,import.meta.url).href
 export const now=()=>performance.now()
@@ -448,7 +448,7 @@ export class Talker {
       enqueue(lead,true);this.emit('text',lead)
      }
     }
-    let action=!idea&&this.jobs&&!rewrite&&!doubtful&&!masked?await route(this.engine,q,controller.signal,preview):null
+    let action=!idea&&this.jobs&&!rewrite&&!doubtful&&!masked?await routeClock(this.engine,q,controller.signal,preview):null
     if(!live())return
     if(this.jobs)metrics.decision=elapsed(start)
     const lastJob=this.jobs?.list?.at(-1)

@@ -8,7 +8,7 @@
 <header>
  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13v6m6-13v20m6-23v26m6-21v16m6-11v6"/></svg>Talkbot</div>
  <nav aria-label="会話モード"><button id="solo" aria-pressed="true">会話</button><button id="duo" aria-pressed="false">AI同士</button></nav>
- <button id="options" title="設定" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h9m4 0h5"/><circle cx="11" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button>
+ <div class="top-actions"><button type="button" id="characters" class="plain">キャラ設定</button><button id="options" title="設定" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h9m4 0h5"/><circle cx="11" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button></div>
 </header>
 <main>
  <section id="model-files" hidden aria-labelledby="model-title">
@@ -50,5 +50,21 @@
  <button id="export">ログ保存</button><button id="wav" hidden>音声保存</button><button id="clear">会話をリセット</button>
  <small id="info"></small>
 </dialog>
+<dialog id="characterPrefs"><div class="dialog-header"><h2>キャラ設定</h2><button id="closeProfiles" type="button" aria-label="閉じる">×</button></div>
+<form id="profileForm">
+<label>編集するキャラ<select id="profileCharacter"></select></label>
+<label>名前<input id="profile-name" maxlength="30" required></label>
+<label>役柄<input id="profile-role" maxlength="45" required></label>
+<label>人物設定<textarea id="profile-persona" maxlength="2000" rows="3" required></textarea></label>
+<label>話し方<textarea id="profile-tone" maxlength="1000" rows="2" required></textarea></label>
+<label>声<select id="profile-voice"><option>mio</option><option>yamato</option></select></label>
+<label>即時フィラー（空欄で無効）<input id="profile-filler" maxlength="30"></label>
+<label>立ち絵<input id="profile-image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+<label>通常・発話・閉眼・思考の4枚横並び<input id="profile-atlas" type="checkbox"></label>
+<small id="profile-image-status"></small>
+<div class="profile-actions"><button id="profile-remove-image" type="button">画像を初期化</button><button id="profile-reset" type="button">このキャラを初期化</button></div>
+<div class="profile-actions"><button id="profile-export" type="button">JSON書き出し</button><label class="file-label">JSON読み込み<input id="profile-import" type="file" accept="application/json,.json"></label></div>
+<p id="profileStatus" role="status"></p><button type="submit" class="primary">保存する</button>
+</form></dialog>
 <script src="./lib/vosk.js"></script><script type="module" src="./main.js"></script>
 </body></html>

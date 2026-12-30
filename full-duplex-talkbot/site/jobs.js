@@ -13,6 +13,11 @@ export async function classify(engine,q,signal,voice=false){
  const kind=choices[label.trim().charCodeAt(0)-65]
  return kind
 }
+// Published tool policy, independent of the internal voice classifier.
+export async function routeClock(engine,q,signal,preview){
+ const kind=(preview?.q===q?await preview.promise:null)??await classify(engine,q,signal)
+ return kind==='時刻'&&!signal.aborted?['時刻','']:null
+}
 export async function route(engine,q,signal,preview){
  const kind=(preview?.q===q?await preview.promise:null)??await classify(engine,q,signal)
  if(!choices.includes(kind)||kind==='雑談'||signal.aborted)return null
@@ -168,6 +173,7 @@ export class Jobs{
   }
  }
  call([kind,arg],q){
+  if(kind!=='時刻')throw Error('Unavailable public tool')
   const previous=this.list.at(-1)
   this.bot.emit('tool',{kind,arg})
   switch(kind){

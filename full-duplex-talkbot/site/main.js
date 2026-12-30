@@ -4,6 +4,7 @@ import {Tape} from './tape.js'
 let tape=new Tape()
 import {avatar} from './avatar.js'
 import {chooseModels} from './model-files.js'
+import {loadProfiles,installProfileEditor} from './profiles-v4.js'
 const $=id=>document.getElementById(id)
 const requested=Number(new URLSearchParams(location.search).get('threads'))
 const threads=[4,6,8].includes(requested)?requested:(navigator.hardwareConcurrency>=12?8:4)
@@ -19,9 +20,10 @@ if(!pages&&new URLSearchParams(location.search).get('decision')!=='baseline'){
  }
  catch(e){console.warn('Optional decision model unavailable. Using baseline.',e)}
 }
-const cards=await (await fetch('./cast.json')).json()
+const defaults=await (await fetch('./cast.json')).json()
+const cards=loadProfiles(defaults)
 let ready=false,pair=false,running=false,epoch=0,turns=0,limit=20,ctx,mic,group=[],stream,watchdog,wire,sessionReady
-const names=['凪','律'],log=$('log'),start=now()
+const names=['ルルカ','鉄丸'],log=$('log'),start=now()
 const report=window.report={events:[],ready:false}
 function record(id,event,value){
  report.events.push([Math.round(now()-start),id,event,value])
@@ -82,10 +84,10 @@ const actors=[0,1].map(i=>{
  const el=document.createElement('div'),head=document.createElement('div'),select=document.createElement('select')
  el.className='actor';head.className='portrait'
  select.setAttribute('aria-label','話者'+(i+1))
- for(const name of Object.keys(cards))select.add(new Option(name,name))
+ for(const name of Object.keys(cards))select.add(new Option(cards[name].name,name))
  select.onchange=()=>{names[i]=select.value;show()}
  el.append(head,select);$('people').append(el)
- return {el,view:avatar(head),select}
+ return {el,view:avatar(head,cards),select}
 })
 function mode(value){
  if(pair===value)return
@@ -235,6 +237,7 @@ function animate(){
   startMeter()
  }
 }
+installProfileEditor(defaults,cards)
 window.addEventListener('pagehide',()=>reset(false))
 show()
 try{
