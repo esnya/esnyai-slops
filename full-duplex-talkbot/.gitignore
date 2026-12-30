@@ -10,3 +10,7 @@ __pycache__/
 *.tar.gz
 *.log
 *-session.json
+
+dist/
+cpu-runtime/wllama-cpu-build/
+cpu-runtime/*.tgz

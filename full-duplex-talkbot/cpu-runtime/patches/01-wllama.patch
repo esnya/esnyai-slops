@@ -1,0 +1,94 @@
+diff --git a/cpp/wllama-context.h b/cpp/wllama-context.h
+index 11f336bcf63374bbe1fcd397213de0cf22c16787..f1687f70e2021cd8e66f394c67c1ed9c2265cd31 100644
+--- a/cpp/wllama-context.h
++++ b/cpp/wllama-context.h
+@@ -675,6 +675,12 @@ struct wllama_context
+         task.cli = true;
+       }
+       task.apply_chat_session(chat_session);
++      // Same slot-selection contract as upstream server_context::handle_completions.
++      // A fixed slot is needed for causal prefix reuse across user revisions.
++      task.id_slot = json_value(body, "id_slot", -1);
++      if (task.id_slot < -1 || task.id_slot >= params.n_parallel) {
++        throw app_exception("id_slot out of range");
++      }
+ 
+       std::vector<server_task> tasks;
+       tasks.push_back(std::move(task));
+diff --git a/src/testing/wllama.test.ts b/src/testing/wllama.test.ts
+index 6114ada1a8c64cdeaa46728c443baeaaeebec260..41b1e1deeaeec3ce8aff11fae31ee4ede8115ed1 100644
+--- a/src/testing/wllama.test.ts
++++ b/src/testing/wllama.test.ts
+@@ -324,6 +324,47 @@ test.sequential('generates completion', async () => {
+   await wllama.exit();
+ });
+ 
++
++test.sequential('zero-token causal prefill and explicit slots', async () => {
++  const wllama = createWllama();
++  await wllama.loadModelFromUrl(TINY_MODEL, { n_ctx: 1024, n_parallel: 2 });
++  try {
++    const partial = 'Once upon a time, a little girl went to the';
++    const final = 'Once upon a time, a little girl went to the library.';
++    const first = await wllama.createCompletion({
++      prompt: partial, id_slot: 1, cache_prompt: true,
++      max_tokens: 0, temperature: 0, seed: 42,
++    });
++    expect(first.choices[0].text).toBe('');
++    expect(first.timings?.predicted_n).toBe(0);
++    const next = await wllama.createCompletion({
++      prompt: final, id_slot: 1, cache_prompt: true,
++      max_tokens: 0, temperature: 0, seed: 42,
++    });
++    expect(next.choices[0].text).toBe('');
++    expect(next.timings?.predicted_n).toBe(0);
++    expect(next.timings?.cache_n).toBeGreaterThan(0);
++    // Confirm the intended physical slot, not accidental slot affinity.
++    const state = await wllama.saveSlotState(1);
++    const restoredCount = await wllama.restoreSlotState(state, 0);
++    expect(restoredCount).toBeGreaterThan(0);
++    const corrected = 'Once upon a time, a little girl went to the park.';
++    const cached = await wllama.createCompletion({
++      prompt: corrected, id_slot: 1, cache_prompt: true,
++      max_tokens: 10, temperature: 0, seed: 42,
++    });
++    const full = await wllama.createCompletion({
++      prompt: corrected, id_slot: 0, cache_prompt: false,
++      max_tokens: 10, temperature: 0, seed: 42,
++    });
++    expect(cached.timings?.cache_n).toBeGreaterThan(0);
++    expect(full.timings?.cache_n).toBe(0);
++    expect(cached.choices[0].text).toBe(full.choices[0].text);
++  } finally {
++    await wllama.exit();
++  }
++});
++
+ test.sequential('generates completion with ngram speculative', async () => {
+   const run = async (spec_type?: string) => {
+     const wllama = createWllama();
+diff --git a/src/types/oai-compat.ts b/src/types/oai-compat.ts
+index 39cb417571db2cdf7a90a74b8e19cc7ab4f020de..e05a0c98ceeb5f18b1bb6be307901659e7918a5a 100644
+--- a/src/types/oai-compat.ts
++++ b/src/types/oai-compat.ts
+@@ -134,6 +134,9 @@ export type ChatCompletionParams = {
+   user?: string;
+   // llama-server-specific
+   chat_template_kwargs?: Record<string, any>;
++  id_slot?: number;
++  add_generation_prompt?: boolean;
++  continue_final_message?: boolean | 'content' | 'reasoning_content';
+   cache_prompt?: boolean;
+   return_tokens?: boolean;
+   timings_per_token?: boolean;
+@@ -246,7 +249,9 @@ export interface ChatCompletionChunk {
+ // Raw (text) completion
+ 
+ export type RawCompletionParams = {
+-  prompt: string | string[];
++  prompt: string | string[] | number[];
++  id_slot?: number;
++  cache_prompt?: boolean;
+   stream?: boolean;
+   model?: string;
+   abortSignal?: AbortSignal;

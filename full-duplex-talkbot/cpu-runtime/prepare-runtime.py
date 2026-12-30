@@ -1,0 +1,30 @@
+from pathlib import Path
+import sys, subprocess,hashlib,tarfile,base64,tempfile,argparse
+sha=lambda b:hashlib.sha256(b).hexdigest()
+p=argparse.ArgumentParser()
+p.add_argument('--tarball',type=Path,required=True)
+p.add_argument('--wasm',type=Path,required=True)
+p.add_argument('--output',type=Path,required=True)
+a=p.parse_args()
+package=a.tarball.read_bytes()
+if base64.b64encode(hashlib.sha512(package).digest()).decode()!='xth8DsL5/pxqZXf48TiY7Y+kRz/mmpxe8DMwuxeid8Mbzj5NoymuLVk4NpAlHxg2R8eD3bcFJv/IIVqGlF8HxQ==':sys.exit('npm integrity mismatch')
+with tarfile.open(a.tarball,'r:gz')as t:
+ original=t.extractfile('package/esm/index.js').read()
+ notice=t.extractfile('package/LICENCE').read()
+if sha(original)!='39fe66c525981b00933f01f2d974cca051fd408cac27cf00720f8daf0421ac39':sys.exit('unexpected JS')
+with tempfile.TemporaryDirectory()as temp:
+ f=Path(temp)/'esm/index.js'
+ f.parent.mkdir()
+ f.write_bytes(original)
+ subprocess.run(['git','apply',str(Path(__file__).resolve().parent/'patches/03-engine.patch')],cwd=temp,check=True)
+ js=f.read_bytes()
+if sha(js)!='1262986325d3aeffbb298881ab51360ab13251261a1edf766628fcaf50613a65':sys.exit('JS hash mismatch')
+wasm=a.wasm.read_bytes()
+print('packed wasm',sha(wasm))
+if sha(wasm)!='52a8dbbdeb017645c48811491419c00fd24fc6dbee510036b3f16cdc024cf9fb':sys.exit('WASM differs from measured build. Inspect before release.')
+a.output.mkdir(parents=True,exist_ok=False)
+lib=a.output/'lib';lib.mkdir()
+(lib/'engine.js').write_bytes(js)
+(lib/'wllama.wasm').write_bytes(wasm)
+(lib/'wllama-LICENCE.txt').write_bytes(notice)
+print('verified two runtime files')

@@ -1,0 +1,75 @@
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 5fddbbf48eae3efc10135ff545a0d01578a783d7..8295d033fe18a9f82005cc44bc798b06ac3e57e0 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -487,11 +487,10 @@ struct server_slot {
+     }
+ 
+     void init_sampler() const {
+-        common_sampler_reset(smpl.get());
+-
+         if (!task->need_sampling()) {
+             return;
+         }
++        common_sampler_reset(smpl.get());
+ 
+         const int64_t t_start = ggml_time_us();
+ 
+@@ -589,7 +588,7 @@ struct server_slot {
+     }
+ 
+     bool can_speculate() const {
+-        return !!spec;
++        return !!spec && (!task || !task->prefill_only());
+     }
+ 
+     // at temp 0 both p and q are point masses, so rejection is the same as sample-and-match
+@@ -2097,6 +2096,8 @@ private:
+                 slot.spec_synth_rng.seed(seed);
+             }
+         } else {
++            // A backend sampler must not retain a freed sampler from the previous request.
++            llama_set_sampler(ctx_tgt, slot.id, nullptr);
+             slot.smpl.reset();
+         }
+ 
+@@ -4832,6 +4833,17 @@ private:
+             }
+ 
+             if (slot.state == SLOT_STATE_DONE_PROMPT) {
++                if (slot.task->prefill_only()) {
++                    // Prompt evaluation completed. Preserve the slot's cached tokens,
++                    // but do not create or invoke a sampler or emit an answer.
++                    llama_synchronize(slot.ctx_tgt);
++                    slot.stats.update_prompt_last();
++                    slot.stop = STOP_TYPE_LIMIT_TOKEN;
++                    send_final_response(slot);
++                    slot.release();
++                    slot.i_batch = -1;
++                    return;
++                }
+                 if (slot.task->type == SERVER_TASK_TYPE_EMBEDDING) {
+                     // prompt evaluated for embedding
+                     send_embedding(slot, batch.view);
+diff --git a/tools/server/server-task.h b/tools/server/server-task.h
+index b558a2e272f9649300cd625441c9f17234cd2435..af184731d2d3938e8570e06c166e66d132017ccb 100644
+--- a/tools/server/server-task.h
++++ b/tools/server/server-task.h
+@@ -289,7 +289,17 @@ struct server_task {
+         }
+     }
+ 
++    // Explicit zero is documented to evaluate the prompt into cache without
++    // generation. Treat these requests as no-sampler work.
++    bool prefill_only() const {
++        return params.n_predict == 0 &&
++            (type == SERVER_TASK_TYPE_COMPLETION || type == SERVER_TASK_TYPE_INFILL);
++    }
++
+     bool need_sampling() const {
++        if (prefill_only()) {
++            return false;
++        }
+         switch (type) {
+             case SERVER_TASK_TYPE_COMPLETION:
+             case SERVER_TASK_TYPE_INFILL:

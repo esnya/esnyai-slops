@@ -20,7 +20,6 @@ export function validateProfiles(raw,defaults){
   const filler=c.filler??(Array.isArray(c.fillers)?c.fillers[0]??'':undefined)
   if(typeof filler!=='string'||filler.length>30)throw Error('フィラーの設定が不正です')
   next.filler=filler.trim()
-  next.openers=next.filler?[next.filler]:[] // published core adapter; clarify/cues remain defaults
   if(c.customFrames!==undefined){
    if(!states.every(state=>validImage(c.customFrames?.[state])))throw Error('立ち絵の画像形式が不正です')
    next.customFrames=Object.fromEntries(states.map(state=>[state,c.customFrames[state]]))

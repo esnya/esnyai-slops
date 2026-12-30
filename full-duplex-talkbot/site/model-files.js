@@ -28,7 +28,7 @@ export function chooseModels(doc,manager,acquire=acquireModel){
  section.hidden=false
  doc.getElementById('model-threads').textContent=globalThis.crossOriginIsolated
   ?'CPUで実行します。'
-  :'PagesではCPU 1スレッドになります。速度を重視する場合はローカル版を使ってください。'
+  :'現在は CPU 1 スレッドです。'
  let manual={},downloaded={},controller,valid=true
  const models=()=>({...downloaded,...manual})
  const update=()=>{

@@ -1,29 +1,51 @@
 """Build the static Pages app. No model, recordings or local data are copied."""
 import argparse
+import os
 from pathlib import Path
 import shutil
 
 from setup import install, root
 
 # Explicit list: do not copy site/models, local overrides or ignored files.
-STATIC = """NOTICE.txt anchors.js avatar.js avatar-raster-v4.js raster-cast-v4.mjs profiles-v4.js capture.js cast.json context.js
-decision.js engine.js index.html jobs.js listener.js main.js model-files.js model-download.js vosk-archive.js
-reading.js readings.json recognition.js style.css tape.js voice.js""".split()
+STATIC = """NOTICE.txt model-files.js model-download.js vosk-archive.js page-loader.js pages.css
+isolation.js avatar-raster-v4.js avatar.js capture.js cast-v4.json cast.json
+dialogue.js display.js flow.js functions.js index.html input.js
+local.js main.js profiles-v4.js prompt.js raster-cast-v4.mjs reading.js
+speech-number.js speech-plan.js speech-queue.js style.css talker.js tape.js
+tools.json vap.js voice.js voices.js""".split()
+CPU={
+ 'engine.js':'1262986325d3aeffbb298881ab51360ab13251261a1edf766628fcaf50613a65',
+ 'wllama.wasm':'52a8dbbdeb017645c48811491419c00fd24fc6dbee510036b3f16cdc024cf9fb'
+}
 
-def build(out):
+def build(out,cpu=None):
     out.mkdir(parents=True, exist_ok=False)
     for name in STATIC:
         shutil.copyfile(root / 'site' / name, out / name)
     index=out / 'index.html'
     html=index.read_text('utf-8')
     assert html.count('<body>') == 1
-    index.write_text(html.replace('<body>', '<body data-model-source="files">', 1), encoding='utf-8')
+    mode='patched' if cpu else 'stock'
+    print('Talkbot CPU runtime:',mode)
+    section=(root/'site/models.html').read_text('utf-8')
+    markup=f'<link rel="stylesheet" href="./pages.css">\n<body data-model-source="files" data-runtime="{mode}">\n{section}'
+    index.write_text(html.replace('<body>',markup,1),encoding='utf-8')
     install(out)
+    if cpu:
+        import hashlib
+        for name,digest in CPU.items():
+            data=(cpu/name).read_bytes()
+            if hashlib.sha256(data).hexdigest()!=digest:
+                raise ValueError('unexpected CPU runtime '+name)
+            (out/'lib'/name).write_bytes(data)
+        shutil.copytree(root/'cpu-runtime/licenses',out/'licenses/cpu-runtime')
     for name in ('LICENSE', 'NOTICE.md'):
         shutil.copyfile(root / name, out / name)
-    shutil.copytree(root / 'licenses', out / 'licenses')
+    shutil.copytree(root / 'licenses', out / 'licenses',dirs_exist_ok=True)
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out',type=Path,required=True)
-    build(parser.parse_args().out.resolve())
+    parser.add_argument('--cpu-runtime',type=Path,default=os.environ.get('TALKBOT_CPU_RUNTIME') or None,help='Directory with the verified CPU engine.js and wllama.wasm')
+    args=parser.parse_args()
+    build(args.out.resolve(),args.cpu_runtime)

@@ -1,0 +1,20 @@
+ <section id="model-files" hidden aria-labelledby="model-title">
+  <h2 id="model-title">モデルを選択</h2>
+  <p>配布元からモデルを取得します（最大3.17 GB、Gemmaの取得済みキャッシュは再利用）。手元のファイルがあれば選ぶと取得を省略できます。モデルはアップロードしません。</p>
+  <label for="model-input">gemma4.gguf・japanese.tar.gz・yomi.gguf・words.tsv・tts.gguf</label>
+  <input id="model-input" type="file" multiple accept=".gguf,.gz,.tsv">
+  <button id="model-start" type="button" disabled>取得して開始</button>
+  <button id="model-cancel" type="button" hidden>取得を中止</button>
+  <p id="model-message" role="status" aria-live="polite"></p>
+  <details><summary>モデルの入手先</summary>
+   <ul>
+    <li><a href="https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/blob/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf">Gemma 4 E2B-it Q4_K_M（Unsloth固定版・以前の実験との比較未実施）</a>（<a href="https://ai.google.dev/gemma/docs/gemma_4_license">Apache-2.0</a>）</li>
+    <li><a href="https://alphacephei.com/vosk/models">Vosk small Japanese 0.22</a>（手動時は<a href="https://github.com/ccoreilly/vosk-browser">vosk-browser用tar.gz</a>）</li>
+    <li><a href="https://huggingface.co/simulacra-inc/chibi-yomi/tree/d76d99c3c193db5bdd3086cb1723e80fb70749fd">chibi-yomi</a> の chibi-runtime/chibi-yomi-int4.gguf と words.tsv</li>
+    <li><a href="https://huggingface.co/simulacra-inc/chibi-tts/tree/f1d97065f3bd87586e2af41aef24e9acc8569c95">chibi-tts</a> の chibi-runtime/chibi-tts-int4.gguf</li>
+   </ul>
+  </details>
+  <p id="model-threads"></p>
+  <button id="parallel" type="button" hidden>CPU 並列処理を有効化して再読み込み</button>
+  <p id="parallel-info" role="status"></p>
+ </section>

@@ -41,7 +41,7 @@ def install(output=site):
             else: raise ValueError(name)
             print(name,pkg['version'],'OK')
 
-def main():
-    install()
-    print('Runtime ready. Place the model files listed in README.md into site/models/.')
-if __name__=='__main__': main()
+if __name__=='__main__':
+    from build_pages import build
+    build(root/'dist')
+    print('Runtime ready. Run npm start, then choose the model files in the browser.')

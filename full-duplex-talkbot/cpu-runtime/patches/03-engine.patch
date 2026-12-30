@@ -1,0 +1,38 @@
+--- a/esm/index.js
++++ b/esm/index.js
+@@ -5141,6 +5141,13 @@
+       var _a, _b;
+       let finalResult = null;
+       let completed = false;
++      // Cancellation is a request-level operation. Notify the same native
++      // request immediately instead of waiting for the next get_result
++      // callback, which can itself wait behind active shared CPU work.
++      let cancellation;
++      const signal = options.abortSignal;
++      const cancel = () => cancellation != null ? cancellation : cancellation = this.cancelRequest(reqId);
++      signal == null ? void 0 : signal.addEventListener("abort", cancel, { once: true });
+       try {
+         while (true) {
+           if ((_a = options.abortSignal) == null ? void 0 : _a.aborted) {
+@@ -5153,6 +5160,9 @@
+               req_id: reqId
+             }
+           );
++          if (signal == null ? void 0 : signal.aborted) {
++            throw new WllamaAbortError();
++          }
+           const jsonString = result_chunk.data_json;
+           if (!jsonString || jsonString.length === 0) {
+             if (!result_chunk.has_more) {
+@@ -5189,8 +5199,9 @@
+           }
+         }
+       } finally {
+-        if (!completed) {
+-          yield this.cancelRequest(reqId);
++        signal == null ? void 0 : signal.removeEventListener("abort", cancel);
++        if (!completed || cancellation) {
++          yield cancel();
+         }
+       }
+       return finalResult;

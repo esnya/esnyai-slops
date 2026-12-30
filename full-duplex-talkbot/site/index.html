@@ -8,30 +8,15 @@
 <header>
  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13v6m6-13v20m6-23v26m6-21v16m6-11v6"/></svg>Talkbot</div>
  <nav aria-label="会話モード"><button id="solo" aria-pressed="true">会話</button><button id="duo" aria-pressed="false">AI同士</button></nav>
- <div class="top-actions"><button type="button" id="characters" class="plain">キャラ設定</button><button id="options" title="設定" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h9m4 0h5"/><circle cx="11" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button></div>
-</header>
+ <div class="top-actions"><button type="button" id="characters" class="plain">キャラ設定</button><button id="options" title="設定" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h9m4 0h5"/><circle cx="11" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg></button>
+</div></header>
+<nav id="castnav" aria-label="話者を選択"></nav>
 <main>
- <section id="model-files" hidden aria-labelledby="model-title">
-  <h2 id="model-title">モデルを選択</h2>
-  <p>配布元からモデルを取得します（最大3.17 GB、Gemmaの取得済みキャッシュは再利用）。手元のファイルがあれば選ぶと取得を省略できます。モデルはアップロードしません。</p>
-  <label for="model-input">gemma4.gguf・japanese.tar.gz・yomi.gguf・words.tsv・tts.gguf</label>
-  <input id="model-input" type="file" multiple accept=".gguf,.gz,.tsv">
-  <button id="model-start" type="button" disabled>取得して開始</button>
-  <button id="model-cancel" type="button" hidden>取得を中止</button>
-  <p id="model-message" role="status" aria-live="polite"></p>
-  <details><summary>モデルの入手先</summary>
-   <ul>
-    <li><a href="https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/blob/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf">Gemma 4 E2B-it Q4_K_M（Unsloth固定版・以前の実験との比較未実施）</a>（<a href="https://ai.google.dev/gemma/docs/gemma_4_license">Apache-2.0</a>）</li>
-    <li><a href="https://alphacephei.com/vosk/models">Vosk small Japanese 0.22</a>（手動時は<a href="https://github.com/ccoreilly/vosk-browser">vosk-browser用tar.gz</a>）</li>
-    <li><a href="https://huggingface.co/simulacra-inc/chibi-yomi/tree/d76d99c3c193db5bdd3086cb1723e80fb70749fd">chibi-yomi</a> の chibi-runtime/chibi-yomi-int4.gguf と words.tsv</li>
-    <li><a href="https://huggingface.co/simulacra-inc/chibi-tts/tree/f1d97065f3bd87586e2af41aef24e9acc8569c95">chibi-tts</a> の chibi-runtime/chibi-tts-int4.gguf</li>
-   </ul>
-  </details>
-  <p id="model-threads"></p>
- </section>
+<section class="stage"><span class="eyebrow">CONVERSATION</span>
  <section id="people" aria-label="キャラクター"></section>
  <div id="status" role="status">読み込み中</div>
  <progress id="load" max="100" aria-label="モデルの準備"></progress>
+</section><section class="chat"><div class="chat-heading"><span class="eyebrow">DIALOGUE</span><h1>おしゃべり</h1></div>
  <div id="log" role="log" aria-label="会話"></div>
  <div id="partial"></div>
  <form id="compose">
@@ -40,7 +25,7 @@
   <button type="button" id="stop" title="停止" aria-label="停止" hidden><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg></button>
   <button id="send" title="送信" aria-label="送信" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
  </form>
-</main>
+</section></main>
 <dialog id="prefs">
  <form method="dialog"><h2>設定</h2><button aria-label="閉じる">✕</button></form>
  <label>名前を呼ばれた時だけ応答<input id="addressed" type="checkbox"></label>
@@ -66,5 +51,5 @@
 <div class="profile-actions"><button id="profile-export" type="button">JSON書き出し</button><label class="file-label">JSON読み込み<input id="profile-import" type="file" accept="application/json,.json"></label></div>
 <p id="profileStatus" role="status"></p><button type="submit" class="primary">保存する</button>
 </form></dialog>
-<script src="./lib/vosk.js"></script><script type="module" src="./main.js"></script>
+<script type="module" src="./main.js"></script>
 </body></html>

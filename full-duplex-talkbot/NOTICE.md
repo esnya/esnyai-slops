@@ -7,3 +7,7 @@
 - Gemma 4 — Apache-2.0、Google DeepMind。[ライセンス](https://ai.google.dev/gemma/docs/gemma_4_license)、[Unsloth Q4_K_M固定版取得元](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/tree/0314792d7f1f7e229411f620751375812bb9faf2)。MITの対象ではありません。
 
 [Apache License 2.0](licenses/Apache-2.0.txt)。モデル、実験用のデータ、配布済みランタイムのバイナリを本リポジトリに含めません。setup.pyは各npmの元配布物を取得し、SHA-512で確認してローカルに展開します。Pagesにはブラウザ実行ライブラリのみを、各ライセンスとともに配布します。モデルは利用者のブラウザが固定URLから直接取得します。公式Vosk ZIPはCORS非対応のため、同じサイズ・中央ディレクトリを確認した[Rhasspyミラー](https://huggingface.co/rhasspy/vosk-models/tree/8e5f85a35b402c35022b5af62c101dd6a06d0219/ja)を使用し、取得ZIPをSHA-256照合した後にブラウザ内でtar.gzへ変換します。Chibiモデルと辞書もSHA-256を照合します。Gemmaは固定revisionのLFSメタデータとキャッシュサイズを照合（全バイトのSHA-256再計算ではありません）。
+
+## Optional CPU runtime
+
+The optional build modifies wllama 4.1.0 (334dd6b449006215d73f6597d35143a486aac088) and [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/08c00f2becc85024ef5cb4d705e402bf9a65b0a0) for zero-token prefill, request cancellation and idle slot retention. See the three patches in cpu-runtime/patches. Their upstream notices, including the JSON library notice, are in cpu-runtime/licenses in source and in licenses/cpu-runtime in the optional build.
