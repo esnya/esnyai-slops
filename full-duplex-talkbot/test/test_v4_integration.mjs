@@ -53,7 +53,7 @@ test('actual avatar function emits unchanged observation and preserves neutral b
   const images=host.children[0].children[0].children
   assert.equal(images[0].src,rasterCast[id].frames.neutral)
   assert.equal(images[2].hidden,false);assert.equal(images[2].src,rasterCast[id].overlays.speaking)
-  assert.equal(events.at(-1).character,id);assert.equal(events.at(-1).phase,'speaking')
+  assert.equal(events.at(-1).characterId,id);assert.equal(events.at(-1).character,cards[id].name);assert.equal(events.at(-1).phase,'speaking')
   assert.ok(events.at(-1).mouth>0.13)
  }
  timers[0][0]();const images=host.children[0].children[0].children
