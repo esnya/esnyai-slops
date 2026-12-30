@@ -18,7 +18,10 @@ CPU={
  'wllama.wasm':'52a8dbbdeb017645c48811491419c00fd24fc6dbee510036b3f16cdc024cf9fb'
 }
 
-def build(out,cpu=None):
+# Distribute the same hash-verified runtime as the reviewed browser build.
+DEFAULT_CPU=root/'cpu-runtime/lib'
+
+def build(out,cpu=DEFAULT_CPU):
     out.mkdir(parents=True, exist_ok=False)
     for name in STATIC:
         shutil.copyfile(root / 'site' / name, out / name)
@@ -46,6 +49,8 @@ def build(out,cpu=None):
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out',type=Path,required=True)
-    parser.add_argument('--cpu-runtime',type=Path,default=os.environ.get('TALKBOT_CPU_RUNTIME') or None,help='Directory with the verified CPU engine.js and wllama.wasm')
+    runtime=parser.add_mutually_exclusive_group()
+    runtime.add_argument('--cpu-runtime',type=Path,default=os.environ.get('TALKBOT_CPU_RUNTIME') or DEFAULT_CPU,help='Verified CPU engine.js and wllama.wasm directory')
+    runtime.add_argument('--stock',action='store_true',help='Use npm wllama without idle prefix prefill')
     args=parser.parse_args()
-    build(args.out.resolve(),args.cpu_runtime)
+    build(args.out.resolve(),None if args.stock else args.cpu_runtime)

@@ -24,7 +24,7 @@ chibiの上記GGUFは同ランタイムのカタログ掲載版です。元の�
 
 ## 静的サイトのビルド
 
-Python 3.10 以上、Node.js 22 以上を使用します。出力先は新規ディレクトリにしてください。既存の配信手順との互換ビルドは次の通りです。
+Python 3.10 以上、Node.js 22 以上を使用します。出力先は新規ディレクトリにしてください。標準ビルドと Pages は同じ検証済み CPU ランタイムを使います。
 
     python build_pages.py --out dist
     npm start
@@ -37,7 +37,7 @@ Python 3.10 以上、Node.js 22 以上を使用します。出力先は新規デ
 
 ### 改修した CPU ランタイム
 
-上の標準ビルドは固定した npm 版を使い、改修版だけが対応するゼロトークン先読みを行いません。実測に使用したランタイムを組み込むには Linux x86-64、Git、npm、Docker と Python で次を実行します。ビルドには上流ソースと emsdk イメージの取得が必要です。
+cpu-runtime/lib に同梱した改修版は、会話が進む間に確かな入力部分を先に処理します。比較用の固定 npm 版を使う場合はビルドに --stock を指定します。改修版の再ビルドには Linux x86-64、Git、npm、Docker と Python で次を実行します。ビルドには上流ソースと emsdk イメージの取得が必要です。
 
     cd cpu-runtime
     npm pack @wllama/wllama@4.1.0 --ignore-scripts
@@ -46,7 +46,7 @@ Python 3.10 以上、Node.js 22 以上を使用します。出力先は新規デ
     python build_pages.py --out dist --cpu-runtime cpu-runtime/wllama-cpu-build/runtime/lib
     TALKBOT_ASSETS="$PWD/dist" node --test "test/*.mjs"
 
-既に検証した engine.js と wllama.wasm があればその2ファイルがあるディレクトリを指定できます。両方の SHA-256 が一致しなければビルドは失敗します。指定先の他のファイルを配布物へコピーしません。コンパイルと静的サイト生成は別工程です。CI で改修版を使用するには検証済みランタイムをビルド環境に用意し、上記の引数または環境変数 TALKBOT_CPU_RUNTIME で指定します。ブラウザの window.report.patched と window.report.threads で実効構成を確認できます。
+既に検証した engine.js と wllama.wasm があればその2ファイルがあるディレクトリを指定できます。両方の SHA-256 が一致しなければビルドは失敗します。指定先の他のファイルを配布物へコピーしません。コンパイルと静的サイト生成は別工程です。差し替え時は上記の引数または環境変数 TALKBOT_CPU_RUNTIME を使います。ブラウザの window.report.patched と window.report.threads で実効構成を確認できます。
 
 ### 配布境界
 

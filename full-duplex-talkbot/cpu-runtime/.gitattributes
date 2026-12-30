@@ -1,3 +1,5 @@
 *.patch -text -whitespace
 *.sh text eol=lf
 *.py text eol=lf
+lib/wllama.wasm binary
+lib/engine.js -text -whitespace

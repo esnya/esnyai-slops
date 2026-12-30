@@ -1,17 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
-import {readFileSync,existsSync} from 'node:fs'
 import {resolve} from 'node:path'
-const config=new URL('./.assets',import.meta.url)
-const path=resolve(process.env.TALKBOT_ASSETS||(existsSync(config)?readFileSync(config,'utf8').trim():'assets'),'lib/engine.js')
-const Wllama=existsSync(path)?(await import(pathToFileURL(path))).Wllama:null
-const integration=Wllama?test:test.skip
+const path=process.env.TALKBOT_ASSETS?resolve(process.env.TALKBOT_ASSETS,'lib/engine.js'):new URL('../cpu-runtime/lib/engine.js',import.meta.url)
+const {Wllama}=await import(typeof path==='string'?pathToFileURL(path):path)
 globalThis.location={search:''}
 const {ownSlots}=await import('../site/local.js')
 const step=()=>new Promise(r=>setImmediate(r))
 function pending(){let resolve;const wait=new Promise(r=>resolve=r);return {wait,resolve}}
-integration('request cancellation reaches the same native request while get_result is pending, once only',async()=>{
+test('request cancellation reaches the same native request while get_result is pending, once only',async()=>{
  const result=pending(),cancelled=pending(),controller=new AbortController(),calls=[]
  const owner={proxy:{wllamaAction(op,body){calls.push([op,body.req_id]);return result.wait}},cancelRequest(id){calls.push(['cancel',id]);return cancelled.wait}}
  const work=Wllama.prototype.getResponse.call(owner,{abortSignal:controller.signal,onData(){assert.fail('aborted content')}},true,17)
@@ -20,7 +17,7 @@ integration('request cancellation reaches the same native request while get_resu
  result.resolve({data_json:'[]',has_more:false});cancelled.resolve()
  await assert.rejects(work);assert.deepEqual(calls,[['get_result',17],['cancel',17]])
 })
-integration('normal final result never issues a cancellation',async()=>{
+test('normal final result never issues a cancellation',async()=>{
  let called=0
  const owner={proxy:{wllamaAction:async()=>({data_json:'',has_more:false})},cancelRequest(){called++}}
  await Wllama.prototype.getResponse.call(owner,{abortSignal:new AbortController().signal},true,30)
