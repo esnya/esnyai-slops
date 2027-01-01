@@ -13,4 +13,5 @@ __pycache__/
 
 dist/
 cpu-runtime/wllama-cpu-build/
+cpu-runtime/wllama-revision-build/
 cpu-runtime/*.tgz

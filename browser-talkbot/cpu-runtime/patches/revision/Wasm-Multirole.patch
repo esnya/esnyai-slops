@@ -1,0 +1,140 @@
+--- a/cpp/wllama-context.h
++++ b/cpp/wllama-context.h
+@@ -1850,27 +1850,40 @@
+ 
+   bool revision_mode = false;
+   bool revision_server_used = false;
+-  bool revision_logits = false;
+-  llama_tokens revision_evaluated;
+-  llama_tokens revision_pending;
+-  common_sampler_ptr revision_sampler;
+-  json revision_sampling;
++  struct revision_state {
++    bool logits = false;
++    llama_tokens evaluated;
++    llama_tokens pending;
++    common_sampler_ptr sampler;
++    json sampling;
++  };
++  revision_state revision_voice, revision_floor;
++  int revision_logits_owner = -1;
+ 
+   glue_msg_revision_res action_revision(const char *req_raw)
+   {
+     PARSE_REQ(glue_msg_revision_req);
+     glue_msg_revision_res res;
+-    if (!ctx || params.n_parallel != 1 || revision_server_used || !readers.empty())
+-      throw app_exception("Revision mode requires a dedicated idle single-slot context");
++    if (!ctx || (params.n_parallel != 1 && params.n_parallel != 2) || revision_server_used || !readers.empty())
++      throw app_exception("Revision mode requires a dedicated idle one/two-role context");
+     const auto body = json::parse(req.data_json.value);
+     const std::string op = body.at("op");
++    const llama_seq_id seq = body.value("seq", 0);
++    if (seq < 0 || seq >= params.n_parallel) throw app_exception("Invalid revision role");
++    auto & state = seq == 0 ? revision_voice : revision_floor;
++    auto & revision_evaluated = state.evaluated;
++    auto & revision_pending = state.pending;
++    auto & revision_sampler = state.sampler;
++    auto & revision_sampling = state.sampling;
++    auto & revision_logits = state.logits;
+     const int64_t native_start = ggml_time_us();
+     auto mem = llama_get_memory(ctx);
+     json answer;
+     if (op == "reset")
+     {
+-      if (!llama_memory_seq_rm(mem, 0, -1, -1))
++      if (!llama_memory_seq_rm(mem, seq, -1, -1))
+         throw app_exception("Revision reset failed");
++      if (revision_logits_owner == seq) revision_logits_owner = -1;
+       revision_evaluated.clear();
+       revision_pending.clear();
+       revision_logits = false;
+@@ -1895,7 +1908,7 @@
+       else if (op == "revise")
+       {
+         auto tokens = body.at("tokens").get<llama_tokens>();
+-        if (tokens.empty() || tokens.size() >= llama_n_ctx(ctx))
++        if (tokens.empty() || tokens.size() >= llama_n_ctx_seq(ctx))
+           throw app_exception("Invalid revision size");
+         for (auto token : tokens)
+           if (token < 0 || token >= llama_vocab_n_tokens(vocab))
+@@ -1911,9 +1924,9 @@
+         bool fallback = false;
+         if (retain < revision_evaluated.size())
+         {
+-          if (!llama_memory_seq_rm(mem, 0, retain, -1))
++          if (!llama_memory_seq_rm(mem, seq, retain, -1))
+           {
+-            if (!llama_memory_seq_rm(mem, 0, -1, -1))
++            if (!llama_memory_seq_rm(mem, seq, -1, -1))
+               throw app_exception("Revision trim failed");
+             retain = 0;
+             fallback = true;
+@@ -1931,10 +1944,33 @@
+         const bool step = op == "step";
+         llama_token sampled = -1;
+         bool eos = false;
++        bool refreshed = false;
+         if (step)
+         {
+           if (!revision_logits || revision_evaluated.size() != revision_pending.size())
+             throw app_exception("Revision prefill is incomplete");
++          // Logits belong to the last executed graph, not every cached role.
++          // When resuming another role, re-evaluate its last token at its
++          // original position; do not reset or advance the sampler.
++          if (revision_logits_owner != seq)
++          {
++            if (revision_evaluated.empty()) throw app_exception("No role logits");
++            const size_t pos_last = revision_evaluated.size()-1;
++            if (!llama_memory_seq_rm(mem, seq, pos_last, -1))
++              throw app_exception("Cannot refresh role logits");
++            auto batch = llama_batch_ext_init(ctx);
++            if (!batch) throw app_exception("Role refresh allocation failed");
++            const auto idx = llama_batch_ext_add_token(batch, seq, revision_evaluated.back());
++            llama_pos pos = pos_last;
++            llama_batch_ext_set_pos(batch, idx, &pos);
++            llama_batch_ext_set_output_logits(batch, idx, true);
++            const int rc = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
++            llama_synchronize(ctx);
++            llama_batch_ext_free(batch);
++            if (rc) throw app_exception("Role refresh decode failed");
++            revision_logits_owner = seq;
++            refreshed = true;
++          }
+           if (revision_sampling.is_object())
+           {
+             if (!revision_sampler)
+@@ -1978,7 +2014,7 @@
+             throw app_exception("Revision batch allocation failed");
+           for (size_t i = begin; i < end; ++i)
+           {
+-            auto idx = llama_batch_ext_add_token(batch, 0, revision_pending[i]);
++            auto idx = llama_batch_ext_add_token(batch, seq, revision_pending[i]);
+             llama_pos pos = i;
+             llama_batch_ext_set_pos(batch, idx, &pos);
+             llama_batch_ext_set_output_logits(batch, idx, i + 1 == end);
+@@ -1990,10 +2026,12 @@
+             throw app_exception("Revision decode failed");
+           revision_evaluated.assign(revision_pending.begin(), revision_pending.begin() + end);
+           revision_logits = end == revision_pending.size();
++          revision_logits_owner = seq;
+         }
+         answer = {{"evaluated", end - begin}, {"total", revision_evaluated.size()}, {"remaining", revision_pending.size() - revision_evaluated.size()}, {"ready", revision_logits}};
+         if (step)
+         {
++          answer["refreshed"] = refreshed;
+           answer["token"] = sampled;
+           answer["eos"] = eos;
+           std::vector<int> bytes;
+@@ -2011,9 +2049,10 @@
+       }
+       else
+         throw app_exception("Unknown revision operation");
+-      if (!revision_evaluated.empty() && llama_memory_seq_pos_max(mem, 0) != llama_pos(revision_evaluated.size() - 1))
++      if (!revision_evaluated.empty() && llama_memory_seq_pos_max(mem, seq) != llama_pos(revision_evaluated.size() - 1))
+         throw app_exception("Revision memory position mismatch");
+     }
++    answer["seq"] = seq;
+     answer["native_us"] = ggml_time_us() - native_start;
+     res.data_json.value = answer.dump();
+     return res;

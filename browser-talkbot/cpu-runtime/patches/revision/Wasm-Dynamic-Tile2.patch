@@ -1,0 +1,118 @@
+--- a/llama.cpp/ggml/src/ggml-cpu/arch/wasm/quants.c
++++ b/llama.cpp/ggml/src/ggml-cpu/arch/wasm/quants.c
+@@ -1538,3 +1538,53 @@
+     ggml_vec_dot_q6_K_q8_K_generic(n, s, bs, vx, bx, vy, by, nrc);
+ #endif
+ }
++
++#if defined(__wasm_relaxed_simd__)
++
++// Same quant block and per-column scalar floating accumulation order. Two independent
++// activation columns share unpacked Q4 weights and scale/min metadata.
++void ggml_vec_dot_q4_K_q8_K_tile2(int n, float *s0, float *s1, const void *vx, const void *vy0, const void *vy1) {
++    const block_q4_K *restrict x=vx; const block_q8_K *restrict ya=vy0,*restrict yb=vy1;
++    float sa=0.f,sb=0.f;
++    for(int i=0;i<n/QK_K;++i){
++        uint32_t utmp[4];
++        const float xa=GGML_CPU_FP16_TO_FP32(x[i].d), xm=GGML_CPU_FP16_TO_FP32(x[i].dmin);
++        memcpy(utmp,x[i].scales,12);
++        utmp[3]=((utmp[2]>>4)&0x0f0f0f0f)|(((utmp[1]>>6)&0x03030303)<<4);
++        const uint32_t uaux=utmp[1]&0x3f3f3f3f;
++        utmp[1]=(utmp[2]&0x0f0f0f0f)|(((utmp[0]>>6)&0x03030303)<<4);
++        utmp[2]=uaux;utmp[0]&=0x3f3f3f3f;
++        const uint8_t *sc=(const uint8_t*)utmp,*mn=(const uint8_t*)&utmp[2];
++        int32_t ma=0,mb=0;
++        for(int j=0;j<16;j+=2){
++          ma+=(ya[i].bsums[j]+ya[i].bsums[j+1])*mn[j/2];
++          mb+=(yb[i].bsums[j]+yb[i].bsums[j+1])*mn[j/2];
++        }
++        sa-=(ya[i].d*xm)*ma;sb-=(yb[i].d*xm)*mb;
++        int32_t aa0=0,aa1=0,ab0=0,ab1=0;
++        for(int j=0;j<4;++j){
++          const uint8_t *q=x[i].qs+32*j;
++          v128_t w0=wasm_v128_load(q),w1=wasm_v128_load(q+16);
++          v128_t l0=wasm_v128_and(w0,wasm_i8x16_splat(15)),h0=wasm_u8x16_shr(w0,4);
++          v128_t l1=wasm_v128_and(w1,wasm_i8x16_splat(15)),h1=wasm_u8x16_shr(w1,4);
++          const int8_t *a=ya[i].qs+64*j,*b=yb[i].qs+64*j;
++#define DOT(P,W0,W1) wasm_i32x4_relaxed_dot_i8x16_i7x16_add(wasm_v128_load((P)+16),(W1),wasm_i32x4_relaxed_dot_i8x16_i7x16_add(wasm_v128_load(P),(W0),wasm_i32x4_splat(0)))
++#define SUM(V) (wasm_i32x4_extract_lane(V,0)+wasm_i32x4_extract_lane(V,1)+wasm_i32x4_extract_lane(V,2)+wasm_i32x4_extract_lane(V,3))
++          v128_t va0=DOT(a,l0,l1),va1=DOT(a+32,h0,h1),vb0=DOT(b,l0,l1),vb1=DOT(b+32,h0,h1);
++          aa0+=SUM(va0)*sc[2*j];aa1+=SUM(va1)*sc[2*j+1];
++          ab0+=SUM(vb0)*sc[2*j];ab1+=SUM(vb1)*sc[2*j+1];
++#undef DOT
++#undef SUM
++        }
++        sa+=(ya[i].d*xa)*(aa0+aa1);
++        sb+=(yb[i].d*xa)*(ab0+ab1);
++    }
++    *s0=sa;*s1=sb;
++}
++
++#else
++void ggml_vec_dot_q4_K_q8_K_tile2(int n,float *s0,float *s1,const void *vx,const void *vy0,const void *vy1) {
++    ggml_vec_dot_q4_K_q8_K(n,s0,0,vx,0,vy0,0,1);
++    ggml_vec_dot_q4_K_q8_K(n,s1,0,vx,0,vy1,0,1);
++}
++#endif
+--- a/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -1199,6 +1199,10 @@
+ 
+ // ggml_compute_forward_mul_mat
+ 
++#if defined(__wasm_simd128__)
++extern void ggml_vec_dot_q4_K_q8_K_tile2(int n,float *s0,float *s1,const void *vx,const void *vy0,const void *vy1);
++#endif
++
+ static void ggml_compute_forward_mul_mat_one_chunk(
+     const struct ggml_compute_params * params,
+     struct ggml_tensor * dst,
+@@ -1244,6 +1248,48 @@
+     const int64_t blck_1 = 16;
+ 
+     const size_t src1_col_stride = src1_cont || src1->type != vec_dot_type ? row_size : nb11;
++#if defined(__wasm_simd128__)
++    // Independent Tile2 experiment: only ordinary 2-D Q4_K x Q8_K F32 matmul.
++    // Keep all original scalar paths, especially single-token decode and unmatched tail.
++    if (type == GGML_TYPE_Q4_K && vec_dot_type == GGML_TYPE_Q8_K &&
++        num_rows_per_vec_dot == 1 && dst->type == GGML_TYPE_F32 &&
++        ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 &&
++        nb0 == sizeof(float) && ir1_end-ir1_start >= 2) {
++        struct tile_sample { int64_t k,n,t; };
++        static struct tile_sample seen[16];
++        static int nseen=0;
++        bool profile=false;
++        if (params->ith==0 && ir0_start==0 && ir1_start==0 && nseen<16) {
++            profile=true;
++            for (int ss=0;ss<nseen;++ss) if (seen[ss].k==ne00 && seen[ss].n==ne01 && seen[ss].t==ne11) profile=false;
++            if (profile) seen[nseen++]=(struct tile_sample){ne00,ne01,ne11};
++        }
++        const int64_t begin=profile ? ggml_time_us() : 0;
++        for (int64_t t0=ir1_start;t0<ir1_end;t0+=16) {
++            for (int64_t n0=ir0_start;n0<ir0_end;n0+=16) {
++                const int64_t te=MIN(t0+16,ir1_end), ne=MIN(n0+16,ir0_end);
++                int64_t j=t0;
++                for (;j+1<te;j+=2) {
++                    const char * y0=(const char*)wdata+j*src1_col_stride;
++                    const char * y1=y0+src1_col_stride;
++                    float * d0=(float*)((char*)dst->data+j*nb1);
++                    float * d1=(float*)((char*)dst->data+(j+1)*nb1);
++                    for(int64_t r=n0;r<ne;++r)
++                        ggml_vec_dot_q4_K_q8_K_tile2(ne00,d0+r,d1+r,(const char*)src0->data+r*nb01,y0,y1);
++                }
++                if(j<te) {
++                    const char * y=(const char*)wdata+j*src1_col_stride;
++                    float * d=(float*)((char*)dst->data+j*nb1);
++                    for(int64_t r=n0;r<ne;++r)
++                        vec_dot(ne00,d+r,0,(const char*)src0->data+r*nb01,0,y,0,1);
++                }
++            }
++        }
++        if(profile) fprintf(stderr,"TILE2_Q4K_FIRST_CHUNK K=%lld N=%lld T=%lld r=%lld c=%lld cpu_us=%lld\n",(long long)ne00,(long long)ne01,(long long)ne11,(long long)(ir0_end-ir0_start),(long long)(ir1_end-ir1_start),(long long)(ggml_time_us()-begin));
++        return;
++    }
++#endif
++
+ 
+     // attempt to reduce false-sharing (does not seem to make a difference)
+     // 16 * 2, accounting for mmla kernels

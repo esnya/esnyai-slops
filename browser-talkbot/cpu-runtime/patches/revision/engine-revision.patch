@@ -1,0 +1,47 @@
+--- a/esm/index.js
++++ b/esm/index.js
+@@ -1284,6 +1284,30 @@
+       {
+         "type": "int",
+         "name": "n_tokens",
++        "isNullable": false
++      }
++    ]
++  },
++  "revi_req": {
++    "name": "revi_req",
++    "structName": "glue_msg_revision_req",
++    "className": "GlueMsgRevisionReq",
++    "fields": [
++      {
++        "type": "str",
++        "name": "data_json",
++        "isNullable": false
++      }
++    ]
++  },
++  "revi_res": {
++    "name": "revi_res",
++    "structName": "glue_msg_revision_res",
++    "className": "GlueMsgRevisionRes",
++    "fields": [
++      {
++        "type": "str",
++        "name": "data_json",
+         "isNullable": false
+       }
+     ]
+@@ -4760,6 +4784,13 @@
+       return result.n_tokens;
+     });
+   }
++  revision(options) {
++    return __async(this, null, function* () {
++      this.checkModelLoaded();
++      const result = yield this.proxy.wllamaAction("revision", {_name:"revi_req",data_json:JSON.stringify(options)});
++      return JSON.parse(result.data_json);
++    });
++  }
+   tokenize(_0) {
+     return __async(this, arguments, function* (content, options = {}) {
+       var _a, _b, _c;

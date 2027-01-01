@@ -1,0 +1,212 @@
+--- a/cpp/glue.hpp
++++ b/cpp/glue.hpp
+@@ -790,6 +790,18 @@
+ 
+ // same body and response as the /tokenize and /detokenize routes of llama-server
+ 
++struct glue_msg_revision_req
++{
++  GLUE_HANDLER("revi_req")
++  GLUE_FIELD(str, data_json)
++};
++
++struct glue_msg_revision_res
++{
++  GLUE_HANDLER("revi_res")
++  GLUE_FIELD(str, data_json)
++};
++
+ struct glue_msg_tokenize_req
+ {
+   GLUE_HANDLER("tokn_req")
+--- a/cpp/wllama-context.h
++++ b/cpp/wllama-context.h
+@@ -1848,6 +1848,166 @@
+     return res;
+   }
+ 
++  bool revision_mode = false;
++  bool revision_server_used = false;
++  bool revision_logits = false;
++  llama_tokens revision_evaluated;
++  llama_tokens revision_pending;
++  common_sampler_ptr revision_sampler;
++  json revision_sampling;
++
++  glue_msg_revision_res action_revision(const char *req_raw)
++  {
++    PARSE_REQ(glue_msg_revision_req);
++    glue_msg_revision_res res;
++    if (!ctx || params.n_parallel != 1 || revision_server_used || !readers.empty())
++      throw app_exception("Revision mode requires a dedicated idle single-slot context");
++    const auto body = json::parse(req.data_json.value);
++    const std::string op = body.at("op");
++    auto mem = llama_get_memory(ctx);
++    json answer;
++    if (op == "reset")
++    {
++      if (!llama_memory_seq_rm(mem, 0, -1, -1))
++        throw app_exception("Revision reset failed");
++      revision_evaluated.clear();
++      revision_pending.clear();
++      revision_logits = false;
++      revision_sampler.reset();
++      revision_sampling = json();
++      revision_mode = true;
++      answer = {{"retained", 0}};
++    }
++    else
++    {
++      if (!revision_mode)
++        throw app_exception("Revision mode is not initialized");
++      if (op == "revise")
++      {
++        auto tokens = body.at("tokens").get<llama_tokens>();
++        if (tokens.empty() || tokens.size() >= llama_n_ctx(ctx))
++          throw app_exception("Invalid revision size");
++        for (auto token : tokens)
++          if (token < 0 || token >= llama_vocab_n_tokens(vocab))
++            throw app_exception("Invalid revision token");
++        size_t lcp = 0;
++        while (lcp < tokens.size() && lcp < revision_evaluated.size() &&
++               tokens[lcp] == revision_evaluated[lcp])
++          ++lcp;
++        size_t retain = lcp;
++        if (retain == tokens.size() &&
++            (retain != revision_evaluated.size() || !revision_logits))
++          --retain;
++        bool fallback = false;
++        if (retain < revision_evaluated.size())
++        {
++          if (!llama_memory_seq_rm(mem, 0, retain, -1))
++          {
++            if (!llama_memory_seq_rm(mem, 0, -1, -1))
++              throw app_exception("Revision trim failed");
++            retain = 0;
++            fallback = true;
++          }
++          revision_evaluated.resize(retain);
++          revision_logits = false;
++        }
++        revision_sampler.reset();
++        revision_sampling = body.value("sampling", json());
++        revision_pending = std::move(tokens);
++        answer = {{"lcp", lcp}, {"retained", retain}, {"pending", revision_pending.size() - retain}, {"fallback", fallback}};
++      }
++      else if (op == "prefill" || op == "step")
++      {
++        const bool step = op == "step";
++        llama_token sampled = -1;
++        bool eos = false;
++        if (step)
++        {
++          if (!revision_logits || revision_evaluated.size() != revision_pending.size())
++            throw app_exception("Revision prefill is incomplete");
++          if (revision_sampling.is_object())
++          {
++            if (!revision_sampler)
++            {
++              common_params_sampling sp;
++              sp.seed = revision_sampling.value("seed", 17);
++              sp.temp = revision_sampling.value("temperature", 0.0f);
++              sp.top_p = revision_sampling.value("top_p", 0.9f);
++              sp.penalty_repeat = revision_sampling.value("repeat_penalty", 1.08f);
++              const auto grammar = revision_sampling.value("grammar", std::string());
++              if (!grammar.empty())
++                sp.grammar = common_grammar(COMMON_GRAMMAR_TYPE_USER, grammar);
++              revision_sampler.reset(common_sampler_init(model, sp));
++              if (!revision_sampler)
++                throw app_exception("Revision sampler initialization failed");
++              for (auto token : revision_evaluated)
++                common_sampler_accept(revision_sampler.get(), token, false);
++            }
++            sampled = common_sampler_sample(revision_sampler.get(), ctx, -1);
++            common_sampler_accept(revision_sampler.get(), sampled, true);
++          }
++          else
++          {
++            auto sampler = llama_sampler_init_greedy();
++            sampled = llama_sampler_sample(sampler, ctx, -1);
++            llama_sampler_free(sampler);
++          }
++          eos = llama_vocab_is_eog(vocab, sampled);
++          if (!eos)
++            revision_pending.push_back(sampled);
++        }
++        const size_t begin = revision_evaluated.size();
++        const int limit = step ? 1 : body.at("limit").get<int>();
++        if (limit <= 0)
++          throw app_exception("Invalid prefill limit");
++        const size_t end = std::min({revision_pending.size(), begin + size_t(limit), begin + size_t(llama_n_batch(ctx))});
++        if (end > begin)
++        {
++          auto batch = llama_batch_ext_init(ctx);
++          if (!batch)
++            throw app_exception("Revision batch allocation failed");
++          for (size_t i = begin; i < end; ++i)
++          {
++            auto idx = llama_batch_ext_add_token(batch, 0, revision_pending[i]);
++            llama_pos pos = i;
++            llama_batch_ext_set_pos(batch, idx, &pos);
++            llama_batch_ext_set_output_logits(batch, idx, i + 1 == end);
++          }
++          int rc = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
++          llama_synchronize(ctx);
++          llama_batch_ext_free(batch);
++          if (rc)
++            throw app_exception("Revision decode failed");
++          revision_evaluated.assign(revision_pending.begin(), revision_pending.begin() + end);
++          revision_logits = end == revision_pending.size();
++        }
++        answer = {{"evaluated", end - begin}, {"total", revision_evaluated.size()}, {"remaining", revision_pending.size() - revision_evaluated.size()}, {"ready", revision_logits}};
++        if (step)
++        {
++          answer["token"] = sampled;
++          answer["eos"] = eos;
++          std::vector<int> bytes;
++          if (!eos)
++          {
++            char buf[1024];
++            const int size = llama_token_to_piece(vocab, sampled, buf, sizeof(buf), 0, false);
++            if (size < 0)
++              throw app_exception("Revision piece buffer too small");
++            for (int i = 0; i < size; ++i)
++              bytes.push_back(static_cast<unsigned char>(buf[i]));
++          }
++          answer["bytes"] = bytes;
++        }
++      }
++      else
++        throw app_exception("Unknown revision operation");
++      if (!revision_evaluated.empty() && llama_memory_seq_pos_max(mem, 0) != llama_pos(revision_evaluated.size() - 1))
++        throw app_exception("Revision memory position mismatch");
++    }
++    res.data_json.value = answer.dump();
++    return res;
++  }
++
+   // same as post_tokenize of llama-server
+   glue_msg_tokenize_res action_tokenize(const char *req_raw)
+   {
+--- a/cpp/wllama.cpp
++++ b/cpp/wllama.cpp
+@@ -117,6 +117,19 @@
+       abort();
+     }
+ 
++    if (action != "revision" && action != "tokenize" && action != "detokenize" && action != "load")
++    {
++      if (app.revision_mode)
++        throw app_exception("Server actions are disabled in dedicated revision mode");
++      app.revision_server_used = true;
++    }
++
++
++    if (action == "revision")
++    {
++      auto res = app.action_revision(req_raw);
++      res.handler.serialize(output_buffer);
++    }
+     WLLAMA_ACTION(load)
+     WLLAMA_ACTION(completion)
+     WLLAMA_ACTION(embedding)

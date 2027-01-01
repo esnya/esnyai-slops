@@ -1,0 +1,259 @@
+--- a/llama.cpp/common/sampling.cpp
++++ b/llama.cpp/common/sampling.cpp
+@@ -129,6 +129,15 @@
+         prev.clear();
+ 
+         llama_sampler_reset(chain);
++    }
++
++    void set_raw_logits(const float * logits, int n_vocab) {
++        GGML_ASSERT(logits != nullptr && n_vocab > 0);
++        cur.resize(n_vocab);
++        for (llama_token token_id = 0; token_id < n_vocab; token_id++) {
++            cur[token_id] = llama_token_data{token_id, logits[token_id], 0.0f};
++        }
++        cur_p = { cur.data(), cur.size(), -1, false };
+     }
+ 
+     void set_logits(struct llama_context * ctx, int idx) {
+@@ -611,6 +620,60 @@
+     return gsmpl->chain;
+ }
+ 
++template<class Reload>
++static llama_token common_sampler_sample_cpu(struct common_sampler * gsmpl, bool grammar_first, Reload reload) {
++    auto & grmr = gsmpl->grmr;
++    auto & rbudget = gsmpl->rbudget;
++    auto & chain = gsmpl->chain;
++    auto & cur_p = gsmpl->cur_p;
++    llama_token id = LLAMA_TOKEN_NULL;
++    // apply reasoning budget first
++    llama_sampler_apply(rbudget, &cur_p);
++
++    if (grammar_first && grammar_should_apply(gsmpl)) {
++        llama_sampler_apply(grmr, &cur_p);
++    }
++
++    llama_sampler_apply(chain, &cur_p);
++
++    id = cur_p.data[cur_p.selected].id;
++
++    if (grammar_first || !grammar_should_apply(gsmpl)) {
++        return id;
++    }
++
++    // check if it the sampled token fits the grammar (grammar-based rejection sampling)
++    {
++        llama_token_data       single_token_data       = { id, 1.0f, 0.0f };
++        llama_token_data_array single_token_data_array = { &single_token_data, 1, -1, false };
++
++        llama_sampler_apply(grmr, &single_token_data_array);
++
++        const bool is_valid = single_token_data_array.data[0].logit != -INFINITY;
++        if (is_valid) {
++            return id;
++        }
++    }
++
++    // resampling:
++    // if the token is not valid, sample again, but first apply the grammar sampler and then the sampling chain
++    reload();
++
++    llama_sampler_apply(rbudget,  &cur_p);
++
++    if (grammar_should_apply(gsmpl)) {
++        llama_sampler_apply(grmr,  &cur_p);
++    }
++
++    llama_sampler_apply(chain, &cur_p);
++
++    GGML_ASSERT(cur_p.selected != -1 && "no selected token during sampling - check your sampling configuration");
++
++    id = cur_p.data[cur_p.selected].id;
++
++    return id;
++}
++
+ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_context * ctx, int idx, bool grammar_first) {
+     llama_synchronize(ctx);
+ 
+@@ -648,51 +711,14 @@
+         }
+     }
+ 
+-    // apply reasoning budget first
+-    llama_sampler_apply(rbudget, &cur_p);
+-
+-    if (grammar_first && grammar_should_apply(gsmpl)) {
+-        llama_sampler_apply(grmr, &cur_p);
+-    }
+-
+-    llama_sampler_apply(chain, &cur_p);
+-
+-    id = cur_p.data[cur_p.selected].id;
+-
+-    if (grammar_first || !grammar_should_apply(gsmpl)) {
+-        return id;
+-    }
+-
+-    // check if it the sampled token fits the grammar (grammar-based rejection sampling)
+-    {
+-        llama_token_data       single_token_data       = { id, 1.0f, 0.0f };
+-        llama_token_data_array single_token_data_array = { &single_token_data, 1, -1, false };
+-
+-        llama_sampler_apply(grmr, &single_token_data_array);
+-
+-        const bool is_valid = single_token_data_array.data[0].logit != -INFINITY;
+-        if (is_valid) {
+-            return id;
+-        }
+-    }
+-
+-    // resampling:
+-    // if the token is not valid, sample again, but first apply the grammar sampler and then the sampling chain
+-    gsmpl->set_logits(ctx, idx);
+-
+-    llama_sampler_apply(rbudget,  &cur_p);
+-
+-    if (grammar_should_apply(gsmpl)) {
+-        llama_sampler_apply(grmr,  &cur_p);
+-    }
+-
+-    llama_sampler_apply(chain, &cur_p);
+-
+-    GGML_ASSERT(cur_p.selected != -1 && "no selected token during sampling - check your sampling configuration");
+-
+-    id = cur_p.data[cur_p.selected].id;
+-
+-    return id;
++    return common_sampler_sample_cpu(gsmpl, grammar_first, [&]() { gsmpl->set_logits(ctx, idx); });
++}
++
++llama_token common_sampler_sample_raw(struct common_sampler * gsmpl, const float * logits, int n_vocab, bool grammar_first) {
++    const auto tm = gsmpl->tm();
++    auto reload = [&]() { gsmpl->set_raw_logits(logits, n_vocab); };
++    reload();
++    return common_sampler_sample_cpu(gsmpl, grammar_first, reload);
+ }
+ 
+ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first) {
+--- a/llama.cpp/common/sampling.h
++++ b/llama.cpp/common/sampling.h
+@@ -66,6 +66,8 @@
+ // useful in cases where all the resulting candidates (not just the sampled one) must fit the grammar
+ //
+ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_context * ctx, int idx, bool grammar_first = false);
++// CPU sampling from a role-owned immutable output row, with the same grammar chain.
++llama_token common_sampler_sample_raw(struct common_sampler * gsmpl, const float * logits, int n_vocab, bool grammar_first = false);
+ 
+ // generalized version of common_sampler_sample
+ //
+--- a/cpp/wllama-context.h
++++ b/cpp/wllama-context.h
+@@ -1852,6 +1852,7 @@
+   bool revision_server_used = false;
+   struct revision_state {
+     bool logits = false;
++    std::vector<float> saved_logits;
+     llama_tokens evaluated;
+     llama_tokens pending;
+     common_sampler_ptr sampler;
+@@ -1887,6 +1888,7 @@
+       revision_evaluated.clear();
+       revision_pending.clear();
+       revision_logits = false;
++      state.saved_logits.clear();
+       revision_sampler.reset();
+       revision_sampling = json();
+       revision_mode = true;
+@@ -1933,6 +1935,7 @@
+           }
+           revision_evaluated.resize(retain);
+           revision_logits = false;
++          state.saved_logits.clear();
+         }
+         revision_sampler.reset();
+         revision_sampling = body.value("sampling", json());
+@@ -1944,33 +1947,17 @@
+         const bool step = op == "step";
+         llama_token sampled = -1;
+         bool eos = false;
+-        bool refreshed = false;
++        bool restored = false;
+         if (step)
+         {
+           if (!revision_logits || revision_evaluated.size() != revision_pending.size())
+             throw app_exception("Revision prefill is incomplete");
+-          // Logits belong to the last executed graph, not every cached role.
+-          // When resuming another role, re-evaluate its last token at its
+-          // original position; do not reset or advance the sampler.
+-          if (revision_logits_owner != seq)
+-          {
+-            if (revision_evaluated.empty()) throw app_exception("No role logits");
+-            const size_t pos_last = revision_evaluated.size()-1;
+-            if (!llama_memory_seq_rm(mem, seq, pos_last, -1))
+-              throw app_exception("Cannot refresh role logits");
+-            auto batch = llama_batch_ext_init(ctx);
+-            if (!batch) throw app_exception("Role refresh allocation failed");
+-            const auto idx = llama_batch_ext_add_token(batch, seq, revision_evaluated.back());
+-            llama_pos pos = pos_last;
+-            llama_batch_ext_set_pos(batch, idx, &pos);
+-            llama_batch_ext_set_output_logits(batch, idx, true);
+-            const int rc = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
+-            llama_synchronize(ctx);
+-            llama_batch_ext_free(batch);
+-            if (rc) throw app_exception("Role refresh decode failed");
+-            revision_logits_owner = seq;
+-            refreshed = true;
+-          }
++          // A role's final graph output remains valid until its own KV or token prefix changes.
++          // Do not mutate another role's context output or re-run the decoder to recover logits.
++          const int n_vocab = llama_vocab_n_tokens(vocab);
++          if (state.saved_logits.size() != size_t(n_vocab))
++            throw app_exception("Revision saved logits are incomplete");
++          restored = revision_logits_owner != seq;
+           if (revision_sampling.is_object())
+           {
+             if (!revision_sampler)
+@@ -1989,13 +1976,18 @@
+               for (auto token : revision_evaluated)
+                 common_sampler_accept(revision_sampler.get(), token, false);
+             }
+-            sampled = common_sampler_sample(revision_sampler.get(), ctx, -1);
++            sampled = common_sampler_sample_raw(revision_sampler.get(), state.saved_logits.data(), n_vocab);
+             common_sampler_accept(revision_sampler.get(), sampled, true);
+           }
+           else
+           {
+             auto sampler = llama_sampler_init_greedy();
+-            sampled = llama_sampler_sample(sampler, ctx, -1);
++            std::vector<llama_token_data> candidates(n_vocab);
++            for (int i = 0; i < n_vocab; ++i)
++              candidates[i] = {i, state.saved_logits[i], 0.0f};
++            llama_token_data_array arr = {candidates.data(), candidates.size(), -1, false};
++            llama_sampler_apply(sampler, &arr);
++            sampled = arr.data[arr.selected].id;
+             llama_sampler_free(sampler);
+           }
+           eos = llama_vocab_is_eog(vocab, sampled);
+@@ -2027,11 +2019,19 @@
+           revision_evaluated.assign(revision_pending.begin(), revision_pending.begin() + end);
+           revision_logits = end == revision_pending.size();
+           revision_logits_owner = seq;
++          if (revision_logits) {
++            const float * logits = llama_get_logits_ith(ctx, -1);
++            if (!logits || llama_get_sampled_token_ith(ctx, -1) != LLAMA_TOKEN_NULL ||
++                llama_get_sampled_probs_ith(ctx, -1) || llama_get_sampled_logits_ith(ctx, -1))
++              throw app_exception("Revision role requires ordinary raw CPU logits");
++            state.saved_logits.assign(logits, logits + llama_vocab_n_tokens(vocab));
++          } else state.saved_logits.clear();
+         }
+         answer = {{"evaluated", end - begin}, {"total", revision_evaluated.size()}, {"remaining", revision_pending.size() - revision_evaluated.size()}, {"ready", revision_logits}};
+         if (step)
+         {
+-          answer["refreshed"] = refreshed;
++          answer["refreshed"] = false;
++          answer["restored"] = restored;
+           answer["token"] = sampled;
+           answer["eos"] = eos;
+           std::vector<int> bytes;

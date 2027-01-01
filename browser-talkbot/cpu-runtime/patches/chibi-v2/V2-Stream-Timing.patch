@@ -1,0 +1,52 @@
+--- a/crates/asr-v2/src/recognize.rs
++++ b/crates/asr-v2/src/recognize.rs
+@@ -207,10 +207,12 @@
+         if self.finished {
+             return Err("the stream has finished; start another".into());
+         }
++        see("span:frontend:start", &[]);
+         self.samples.extend_from_slice(samples);
+         let feats = self.model.frontend.features(&self.samples);
+         self.samples.drain(..feats.len() / self.model.frontend.bands() * self.model.frontend.hop);
+         self.feats.extend(feats);
++        see("span:frontend:end", &[]);
+         Ok(self.chunks(see))
+     }
+ 
+@@ -235,9 +237,17 @@
+         let (mels, chunk) = (model.frontend.bands(), 2 * model.config.chunk);
+         let mut texts = Vec::new();
+         while self.feats.len() >= (chunk + model.embed.reach()) * mels {
++            see("span:embed:start", &[]);
+             let x = model.embed.forward(&self.feats[..(chunk + model.embed.reach()) * mels], &mut self.embed, false);
++            see("span:embed:end", &[]);
+             self.feats.drain(..chunk * mels);
+-            self.search.advance(&model.transducer, &model.stacks(x, model.config.chunk, &mut self.encoder, see));
++            see("span:encoder:start", &[]);
++            let encoded = model.stacks(x, model.config.chunk, &mut self.encoder, see);
++            see("span:encoder:end", &[]);
++            see("span:search:start", &[]);
++            self.search.advance(&model.transducer, &encoded);
++            see("span:search:end", &[]);
++
+             texts.push(self.text());
+         }
+         texts
+--- a/crates/asr-v2/src/web.rs
++++ b/crates/asr-v2/src/web.rs
+@@ -106,6 +106,15 @@
+     }
+ 
+     /// The end of the audio -> its text.
++    /// Same stream call; report actual worker-clock boundaries of the named stages.
++    pub fn accept_timed(&mut self, samples: &[f32]) -> Result<String, JsError> {
++        let mut spans = Vec::new();
++        let changes = self.stream.accept(finite(samples)?, &mut |stage, _| {
++            if stage.starts_with("span:") { spans.push((stage.to_owned(), now())); }
++        }).map_err(|e| JsError::new(&e))?;
++        Ok(serde_json::json!({"changes":changes,"text":self.stream.text(),"spans":spans}).to_string())
++    }
++
+     pub fn finish(&mut self) -> Result<String, JsError> {
+         self.stream.finish(&mut |_, _| ()).map_err(|e| JsError::new(&e))
+     }

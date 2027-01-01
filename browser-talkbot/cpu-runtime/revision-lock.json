@@ -1,0 +1,73 @@
+{
+  "wllamaCommit": "334dd6b449006215d73f6597d35143a486aac088",
+  "llamaCommit": "08c00f2becc85024ef5cb4d705e402bf9a65b0a0",
+  "emsdk": "emscripten/emsdk@sha256:460fff8f8ac87e11b16447fbd66538a686eafa0e4fb977aa0989ed19fe2079f7",
+  "chibiSourceCommit": "d1bf5361a92555bd36b7c742008b5db85ff577ef",
+  "chibiNpm": "chibi-runtime@0.8.0",
+  "chibiModelRevision": "b5cf8b5720f7027f63cd4c2f6a670cb41dd10be0",
+  "chibiModelSha": "bb75d87423529301c7d666af5e356277a72989445db98236bfdeea42967bbca6",
+  "chibiTimedToolchain": "Rust 1.95.0, wasm-bindgen 0.2.130, locked release, simd128+relaxed-simd, source/time patch under cpu-runtime/patches/chibi-v2; official npm stock simd fallback",
+  "files": {
+    "cpu-runtime/patches/revision/engine-revision.patch": {
+      "bytes": 1143,
+      "sha256": "92284a1e6383e16a50590dd98dbf399e1f6c1bccd8105e4164c1995224f43892"
+    },
+    "cpu-runtime/patches/revision/Wasm-Dynamic-Tile2.patch": {
+      "bytes": 5828,
+      "sha256": "5cce9c53553f4affaac730ebb12769556e388c76861ecdb6538ebd412df851a6"
+    },
+    "cpu-runtime/patches/revision/Wasm-LowLevel-Dynamic.patch": {
+      "bytes": 8776,
+      "sha256": "98112db00359bf9ce1d1bc340ebf45c3b6f528783aacde360c8937f56b1f22d4"
+    },
+    "cpu-runtime/patches/revision/Wasm-LowLevel-Revision.patch": {
+      "bytes": 6272,
+      "sha256": "f4257ddcb14a39a1132a614e42ec3bbbfa9a65ca5a7d7c541bb3418b83eeaf4c"
+    },
+    "cpu-runtime/patches/revision/Wasm-LowLevel-Voice.patch": {
+      "bytes": 8188,
+      "sha256": "c4a5f9c6135e060d52f3b123a10bf57717387e808ac15e64075caadd536bedad"
+    },
+    "cpu-runtime/patches/revision/Wasm-Multirole.patch": {
+      "bytes": 6536,
+      "sha256": "7c33ffd63e491fe506d4d9e9cb2a5e3f36894e84718b6526f94e5177f516a670"
+    },
+    "cpu-runtime/patches/revision/Wasm-Role-Logits.patch": {
+      "bytes": 10655,
+      "sha256": "18afb65e4a8ec4ff000199de241de7f9ef4c4730837ec281b15df113145dcb94"
+    },
+    "cpu-runtime/revision-lib/engine.js": {
+      "bytes": 202294,
+      "sha256": "e1c320d5ffbdaa846bcd4a6ca7668f0ae305a6c8b1d9b07acd092c2abc130615"
+    },
+    "cpu-runtime/revision-lib/wllama.wasm": {
+      "bytes": 8078513,
+      "sha256": "ba7f2ee116003630d573c46e9fbd3b4e0af0b9f91ba0ca717c37a9a642340d97"
+    },
+    "site/asr-v2/relaxed/chibi_asr_v2.js": {
+      "bytes": 20664,
+      "sha256": "9d0200244be969e409bcb86026f0bcb9fd4a6c58a03d28754d4df22a336b7c21"
+    },
+    "site/asr-v2/relaxed/chibi_asr_v2_bg.wasm": {
+      "bytes": 343027,
+      "sha256": "520d86293155f4a9b36d6284302f16dc8bcca523eb46473eaac4d039987029cc"
+    },
+    "site/asr-v2/simd/chibi_asr_v2.js": {
+      "bytes": 19194,
+      "sha256": "69a23035d2bee43a668875c78647217dbe471a8dd4e99a32f45a56f3a10ae0cf"
+    },
+    "site/asr-v2/simd/chibi_asr_v2_bg.wasm": {
+      "bytes": 329830,
+      "sha256": "53891092ecf05b0b8bfc04e722ac887d4634020469ca40ab5f983557eed28637"
+    },
+    "licenses/chibi-asr-v2/LICENSE": {
+      "bytes": 11341,
+      "sha256": "36dbd4235ba07efde1f88e70f553403b04a0d964892d21afbcdb28f41bcd3bd8"
+    },
+    "cpu-runtime/patches/chibi-v2/V2-Stream-Timing.patch": {
+      "bytes": 2401,
+      "sha256": "034a39950382cd47720a797205ca79405075ddd1218f00929d32822273eccb4c"
+    }
+  },
+  "engineLineEndings": "Measured wrapper is CRLF; prepare-revision-runtime.py reproduces exact bytes."
+}

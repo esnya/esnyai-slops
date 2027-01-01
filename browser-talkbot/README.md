@@ -8,6 +8,10 @@
 
 ## ブラウザでの使い方
 
+通常の音声会話では、ASRの途中版からGemmaの入力を更新し、古い生成をtoken境界で取消し、発音可能な文節のPCMを私的に準備します。発声許可は旧版と同じターン／FLOOR制御と分離し、相手が再び話した場合にまだ発声していない候補は取消します。音声認識の既定はChibi ASR v2 INT8（29.27 MB）です。起動時と設定の「音声認識モデル」でVoskも選択でき、選んだモデルは正常起動・切替時に限り端末内へ記憶します。ASR変更のためにGemmaを再取得する必要はありません。AI同士音声は2つの独立実行workerでCPU thread予算を分け、テキスト連結・名前呼出限定の従来プロトコルは互換モードを維持します。
+
+設定の「リプレイHTML保存」は、完了または停止した会話の合成音声スケジュール、字幕、認識・発話判定、対応する実LLM tokenを旧UX v4形式の単一HTMLに保存します。マイクの生音声は録音せず、他者へのアップロードはありません。合成音声はスピーカー実録ではなく再生予定PCMの記録です。
+
 1. 初回はモデル選択前に、このアプリの範囲で Service Worker を登録し、一度だけ再読み込みして CPU 並列処理を有効にします。対応する環境では手動の切り替えは不要です。HTTPS またはループバックで開いてください。
 2. 利用条件と取得量を確認して開始します。開始ボタンを押す前にモデル取得は始まりません。手元のファイルを選んだ場合はそちらを優先し、コピーを保存しません。次回も同じファイルを選んでください。
 3. 「待機中」になったらキャラを選んで、マイクまたは文字で話しかけます。キャラ設定から名前・人格・声・フィラー・立ち絵を変更できます。音声の回り込みを防ぐにはヘッドホンを使います。
@@ -17,6 +21,7 @@
 |---|---|
 | `gemma4.gguf` | Gemma 4 E2B Q4_K_M GGUF（[Gemma 4ライセンス（Apache-2.0）](https://ai.google.dev/gemma/docs/gemma_4_license)） |
 | `japanese.tar.gz` | [Vosk small Japanese 0.22](https://alphacephei.com/vosk/models) を [vosk-browser用モデル構造](https://github.com/ccoreilly/vosk-browser) でtar.gz化 |
+| `asr-v2.gguf` または `chibi-asr-v2-int8.gguf` | [Chibi ASR v2 INT8](https://huggingface.co/simulacra-inc/chibi-asr-v2/tree/b5cf8b5720f7027f63cd4c2f6a670cb41dd10be0)（29.27MB、Apache-2.0） |
 | `yomi.gguf`、`words.tsv` | [chibi-yomi 0.6.0対応版](https://huggingface.co/simulacra-inc/chibi-yomi/tree/d76d99c3c193db5bdd3086cb1723e80fb70749fd) の `chibi-runtime/chibi-yomi-int4.gguf` と `words.tsv` |
 | `tts.gguf` | [chibi-tts 0.6.0対応版](https://huggingface.co/simulacra-inc/chibi-tts/tree/f1d97065f3bd87586e2af41aef24e9acc8569c95) の `chibi-runtime/chibi-tts-int4.gguf` |
 
@@ -43,6 +48,8 @@ Python 3.10 以上、Node.js 22 以上を使用します。出力先は新規デ
 
 ### 改修した CPU ランタイム
 
+通常音声用のrevision runtimeは `cpu-runtime/revision-lib/` の実測済みWASM・JSをSHA検証して配置します。再製造入口は `cpu-runtime/build-revision-cpu.sh`、公式sourceと依存pin・差分・artifactの対応は `cpu-runtime/revision-lock.json` です。Chibi v2の計時付relaxed WASMは同lockの公式0.8.0 sourceと差分、標準SIMDは公式配布物を保持し、計時が無い内部段を推定しません。
+
 cpu-runtime/lib に同梱した改修版は、会話が進む間に確かな入力部分を先に処理します。比較用の固定 npm 版を使う場合はビルドに --stock を指定します。改修版の再ビルドには Linux x86-64、Git、npm、Docker と Python で次を実行します。ビルドには上流ソースと emsdk イメージの取得が必要です。
 
     cd cpu-runtime
@@ -53,6 +60,7 @@ cpu-runtime/lib に同梱した改修版は、会話が進む間に確かな入�
     TALKBOT_ASSETS="$PWD/dist" node --test "test/*.mjs"
 
 既に検証した engine.js と wllama.wasm があればその2ファイルがあるディレクトリを指定できます。両方の SHA-256 が一致しなければビルドは失敗します。指定先の他のファイルを配布物へコピーしません。コンパイルと静的サイト生成は別工程です。差し替え時は上記の引数または環境変数 TALKBOT_CPU_RUNTIME を使います。ブラウザの window.report.patched と window.report.threads で実効構成を確認できます。
+
 
 ### 配布境界
 

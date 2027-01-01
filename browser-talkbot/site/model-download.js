@@ -9,6 +9,8 @@ export const modelSources={
   url:hf('rhasspy/vosk-models','8e5f85a35b402c35022b5af62c101dd6a06d0219','ja/vosk-model-small-ja-0.22.zip'),
   bytes:49704573,sha:'efa092d280153a77615e9e0c7d7283e93e600de3d19d3bec686c57ef19d52eac'
  },
+ 'asr-v2.gguf':{url:hf('simulacra-inc/chibi-asr-v2','b5cf8b5720f7027f63cd4c2f6a670cb41dd10be0','chibi-runtime/chibi-asr-v2-int8.gguf'),
+  bytes:29267456,sha:'bb75d87423529301c7d666af5e356277a72989445db98236bfdeea42967bbca6'},
  'yomi.gguf':{url:hf('simulacra-inc/chibi-yomi','d76d99c3c193db5bdd3086cb1723e80fb70749fd','chibi-runtime/chibi-yomi-int4.gguf'),
   bytes:6764960,sha:'a3257c28c7c8666c9918bcd59e9865098d94382af58bb515198816bade85a873'},
  'words.tsv':{url:hf('simulacra-inc/chibi-yomi','d76d99c3c193db5bdd3086cb1723e80fb70749fd','words.tsv'),
@@ -18,7 +20,9 @@ export const modelSources={
  'gemma4.gguf':{url:hf('unsloth/gemma-4-E2B-it-GGUF','0314792d7f1f7e229411f620751375812bb9faf2','gemma-4-E2B-it-Q4_K_M.gguf'),
   bytes:3106738272,sha:'740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8'}
 }
-export const missingBytes=models=>Object.entries(modelSources).reduce((n,[name,spec])=>n+(models[name]?0:spec.bytes),0)
+export function asrFile(kind){if(kind==='chibi-v2')return 'asr-v2.gguf';if(kind==='vosk')return 'japanese.tar.gz';throw Error('unknown ASR model')}
+export const neededModels=(kind='vosk')=>[asrFile(kind),'yomi.gguf','words.tsv','tts.gguf','gemma4.gguf']
+export const missingBytes=(models,kind='vosk')=>neededModels(kind).reduce((n,name)=>n+(models[name]?0:modelSources[name].bytes),0)
 export const sizeText=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB'
 
 async function verify(response,spec,progress,signal){

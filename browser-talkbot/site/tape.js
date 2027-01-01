@@ -8,7 +8,8 @@ export class Tape {
   while(this.clips.length&&this.clips[0].offset+this.clips[0].timing.until<=cutoff)this.clips.shift()
   this.clips.push(clip)
  }
- wav(){
+ wav(){return this.capture()?.audio}
+ capture(){
   if(!this.clips.length)return
   const end=Math.round((this.ctx.currentTime-this.origin)*24000)
   const last=Math.min(end,this.clips.reduce((x,c)=>Math.max(x,c.offset+c.timing.until),0))
@@ -26,6 +27,6 @@ export class Tape {
     samples[j]=Math.min(32767,Math.max(-32767,samples[j]+Math.round(pcm[i]*32767)))
    }
   }
-  return new Blob([buf],{type:'audio/wav'})
+  return {audio:new Blob([buf],{type:'audio/wav'}),originMs:(this.origin+base/24000)*1000,seconds:n/24000}
  }
 }

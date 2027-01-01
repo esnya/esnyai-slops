@@ -2,19 +2,19 @@
 // particle. A bare character at the end of a token can still be inside
 // an unfinished word. Look at the following word before opening Yomi.
 const words=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ja',{granularity:'word'}):null
-function phraseEnd(s){
- if(!words||!/[にとがをは]\p{Letter}/u.test(s))return
+function phraseEnd(s,refill){
+ if(!words||!refill&&!/[にとがをは]\p{Letter}/u.test(s))return
  let previous
  for(const word of words.segment(s)){
   if(!word.isWordLike||/\p{Number}/u.test(word.segment))return
-  if(previous&&previous.index>0){
+  if(previous&&previous.index>0&&(!refill||/^[\p{Script=Han}\p{Script=Katakana}]/u.test(word.segment))){
    const p=previous.segment
    const left=s.slice(0,previous.index),right=word.segment
    if(p==='を'&&/^\p{Letter}/u.test(right))return word.index
    // Short all-kana prefixes can still be part of a greeting or verb.
    if(/[\p{Script=Han}\p{Script=Katakana}ー]に?$/u.test(left)){
     if((p==='は'||p==='が')&&/^\p{Letter}/u.test(right))return word.index
-    if((p==='に'||p==='と')&&/^[\p{Script=Han}\p{Script=Katakana}]/u.test(right))return word.index
+    if((p==='に'||p==='と'||(refill&&/^(で|から|まで)$/u.test(p)))&&/^[\p{Script=Han}\p{Script=Katakana}]/u.test(right))return word.index
    }
   }
   previous=word
@@ -36,15 +36,15 @@ function completeUnit(s,token){
 }
 export class SpeechPlan {
  constructor(lead=false,live=false){this.buffer='';this.lead=lead;this.live=live}
- push(token,release){
+ push(token,release,refill=false){
   this.buffer+=token
   // A complete noun phrase + particle followed by the start of the next
   // content word. Keep numbers and readings inside the phrase intact.
-  // Only one early cut. Give Yomi continuation prosody, not a full stop.
-  if(this.lead){
-   const at=phraseEnd(this.buffer)
+  // Use a later boundary only when the playback queue needs more PCM.
+  if(this.lead||(this.live&&refill&&!/[。！？!?、，,\n]/u.test(this.buffer))){
+   const at=phraseEnd(this.buffer,!this.lead)
    if(at)this.flush(release,at,true)
-   else if(this.live&&completeUnit(this.buffer,token)){
+   else if(this.lead&&this.live&&completeUnit(this.buffer,token)){
     this.lead=false
     this.flush(release)
    }

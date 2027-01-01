@@ -3,3 +3,5 @@
 *.py text eol=lf
 lib/wllama.wasm binary
 lib/engine.js -text -whitespace
+revision-lib/wllama.wasm binary
+revision-lib/engine.js -text -whitespace

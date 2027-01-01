@@ -6,3 +6,4 @@ vosk-browser 0.0.8 (Apache-2.0) https://github.com/ccoreilly/vosk-browser
 Vosk small Japanese 0.22 (user's local model) https://alphacephei.com/vosk/models
 chibi-runtime 0.6.0 (Apache-2.0) https://github.com/simulacra-inc/chibi-runtime — lib/chibi/LICENSE
 chibi-yomi and chibi-tts (user's local models) https://huggingface.co/simulacra-inc
+chibi-runtime 0.8.0 ASR v2 (Apache-2.0), timing-only source modifications: https://github.com/simulacra-inc/chibi-runtime; licenses/chibi-asr-v2/LICENSE

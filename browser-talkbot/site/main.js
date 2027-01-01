@@ -6,6 +6,7 @@ import {Projection} from './vap.js'
 const native=false
 const now=()=>performance.now()
 import {Tape} from './tape.js'
+import {asrFile,acquireModel} from './model-download.js'
 let tape=new Tape()
 // Animation is a lossy observer. Never run avatar code on an audio event,
 // and never await its module, rendering or a failed display.
@@ -25,28 +26,63 @@ const tools=availableTools.filter(t=>t.function.name==='clock')
 // use the existing acoustic fallback for both sides of a PCM connection.
 const acoustic={push:()=>null,close(){},mirror(){return this}}
 const projection=pages?{open:()=>acoustic}:new Projection()
-let api
-let ready=false,pair=false,running=false,epoch=0,turns=0,limit=20,ctx,mic,group=[],stream,wire,sessionReady
+const rememberASR=kind=>{try{globalThis.localStorage?.setItem('talkbot.asr',kind)}catch{}}
+let api,secondary,engineOpen,modelFiles,asrKind='chibi-v2',primaryLegacy=false,patchEnabled=false,replaySession
+let ready=false,pair=false,running=false,epoch=0,turns=0,limit=20,ctx,mic,group=[],stream,wire,sessionReady,switching=false,exporting=false
 const names=['ルルカ','鉄丸'],log=$('log'),start=now()
 const report=window.report={events:[],ready:false}
 function record(id,event,value){
  report.events.push([Math.round(now()-start),id,event,value])
  if(report.events.length>1000)report.events.shift()
 }
+const absolute=()=>performance.timeOrigin+performance.now()
+function replayEvent(i,kind,value){
+ const s=replaySession;if(!s||!ctx||s.generation!==epoch)return
+ const e={actor:i,name:s.names[i]??'',kind,t:absolute(),audio:ctx.currentTime}
+ if(kind==='clip')Object.assign(e,{at:value.at,samples:value.pcm.length,timing:value.timing})
+ else e.value=value
+ s.events.push(e)
+ if(Number.isFinite(tape.window)&&s.events.length%128===0){
+  const cutoff=ctx.currentTime-tape.window/24000;s.events=s.events.filter(v=>v.audio>=cutoff)
+  const threshold=absolute()-tape.window/24;s.jobs=s.jobs.filter(v=>!v.end||v.end>=threshold)
+ }
+}
+function startReplay(topic='',window=300){
+ tape=new Tape(window);tape.start(ctx)
+ const chosen=pair?[...names]:[names[0],'ユーザー'];replaySession={generation:epoch,names:chosen,avatarIds:chosen,topic,events:[],jobs:[],customFrames:chosen.map(n=>cards[n]?.customFrames??null),modelInfo:{asr:asrKind,engine:primaryLegacy?'Gemma4 E2B 互換モード':'Gemma4 E2B 連続推論',threads:pair&&!primaryLegacy?Math.max(1,Math.floor(threads/2)):threads,temperature:0,seed:17,audio:'scheduled synthesizer PCM; user microphone not recorded',llmTrace:!primaryLegacy}}
+ $('wav').hidden=$('replay').hidden=true
+}
+function liveJob(i,j){const s=replaySession;if(!s||s.generation!==epoch)return;j.actor=i;j.name=s.names[i]??'';s.jobs.push(j)}
+async function makeEngine(i,n,legacy){
+ const research={asrKind,asrTrace:(k,v)=>replayEvent(i,k,v)}
+ if(!legacy)research.revisionRoles={priority:true,continuousDraft:true,unitCostAdmission:true,unitCostSilence:true,runtime:{engine:'./lib/revision/engine.js',wasm:'./lib/revision/wllama.wasm'},record:j=>liveJob(i,j),mark:(k,v)=>replayEvent(i,k,v)}
+ return engineOpen(n,x=>{$('load').value=Math.round(100*x)},legacy?workers:1,modelFiles,patchEnabled,research)
+}
+async function disposeSecondary(){if(secondary){const old=secondary;secondary=null;await old.close()}}
+async function ensureEngines(legacy){
+ if(api&&legacy!==primaryLegacy){await disposeSecondary();await api.close();api=null}
+ if(!api){primaryLegacy=legacy;api=await makeEngine(0,threads,legacy)}
+ if(!legacy&&pair&&wire==='pcm'){
+  const half=Math.max(1,Math.floor(threads/2));api.setThreads(half)
+  if(!secondary){status('AI同士の並列モデルを準備中');secondary=await makeEngine(1,half,false)}
+ }else{await disposeSecondary();if(!legacy)api.setThreads(threads)}
+}
 function status(s){$('status').textContent=s}
 function controls(){
  const speaking=group.some(a=>a.bot.busy)
  $('mic').hidden=pair
- $('mic').disabled=!ready
+ $('mic').disabled=!ready||switching
  $('mic').setAttribute('aria-pressed',String(!!mic))
- $('send').disabled=!ready||running||!$('msg').value.trim()
+ $('send').disabled=!ready||switching||running||!$('msg').value.trim()
  $('stop').hidden=!running&&!speaking
  $('link').disabled=running||pair&&group.length>0
  $('limit').disabled=running
  $('sound').disabled=running||speaking
  $('addressed').disabled=pair||!!mic
  $('msg').disabled=running
- $('solo').disabled=$('duo').disabled=running||speaking||!!mic
+ $('solo').disabled=$('duo').disabled=switching||running||speaking||!!mic
+ $('asr-choice').disabled=!ready||switching||running||speaking||!!mic
+ $('replay').disabled=exporting||switching||running||speaking
  for(const a of actors)a.select.disabled=running||speaking||!!mic
  for(const b of $('castnav').querySelectorAll('button'))b.disabled=running||speaking||!!mic
  $('msg').placeholder=pair?'最初のひとこと':'メッセージ'
@@ -73,7 +109,7 @@ function reset(clear=true){
  for(const a of group){a.bot.dispose();a.monitor.disconnect();a.view.reset();a.el.classList.remove('live')}
  stopMic()
  group=[];$('partial').textContent=''
- if(clear){delete report.error;delete report.limit;delete report.turns;tape=new Tape();$('wav').hidden=true;log.replaceChildren();report.events.length=0}
+ if(clear){delete report.error;delete report.limit;delete report.turns;tape=new Tape();replaySession=null;$('wav').hidden=$('replay').hidden=true;log.replaceChildren();report.events.length=0}
  if(ready)status('待機中')
  controls()
 }
@@ -131,8 +167,9 @@ function mode(value){
 function event(a,i,k,v,gen){
  if(gen!==epoch)return
  const {view,el,bot}=a
+ replayEvent(i,k,v)
  if(k==='clip')startMeter()
- if(k==='clip'){if(running){tape.add(i,v);$('wav').hidden=false}return}
+ if(k==='clip'){if(replaySession?.generation===epoch){tape.add(i,v);$('wav').hidden=$('replay').hidden=false}return}
  if(k==='error'){fail(v);return}
  if(k==='turnError'){
   record(bot.card.name,k,v)
@@ -151,7 +188,7 @@ function event(a,i,k,v,gen){
  record(bot.card.name,k,v)
  if(bot.busy&&(k==='onset'||k==='empty'))return
  if(k==='onset'){status('聞き取り中');view.event('onset')}
- if(k==='heard'&&!pair)bubble('',v.q,true)
+ if(k==='heard'&&!pair){bubble('',v.q,true);if(replaySession&&!replaySession.topic)replaySession.topic=v.q}
  if(k==='begin'){
   a.line=null;status(bot.card.name+' が考え中');view.event('endpoint')
  }
@@ -184,19 +221,29 @@ async function setup(){
    await ctx.audioWorklet.addModule('./capture.js')
   }else await ctx.resume()
   if(gen!==epoch)return
+  // The dedicated two-sequence backend is for normal voice interaction;
+  // the pre-existing text-wire/address-only modes retain their original
+  // general chat protocol. Never put those requests into a voice-only actor.
+  const legacy=!pages||!patchEnabled||pair&&wire==='text'||!pair&&$('addressed').checked
+  await ensureEngines(legacy)
+  if(gen!==epoch)return
   if(pair&&wire==='pcm'){
    status('音声入力を準備中')
-   await api.prepareInputs(2)
+   if(legacy)await api.prepareInputs(2)
+   else await Promise.all([api.prepareInputs(1),secondary.prepareInputs(1)])
    if(gen!==epoch)return
   }
   for(let i=0;i<(pair?2:1);i++){
    const a=actors[i]
-   const bot=a.bot=new Talker(api,cards[names[i]],i,tools,(k,v)=>event(a,i,k,v,gen),pair&&wire==='pcm')
+   const backend=legacy?api:i===0?api:secondary
+   const bot=a.bot=new Talker(backend,cards[names[i]],legacy?i:0,tools,(k,v)=>event(a,i,k,v,gen),pair&&wire==='pcm')
    bot.paired=pair&&wire==='text'
    bot.muted=()=>!$('sound').checked&&(!pair||wire==='text')
    const gain=ctx.createGain();gain.gain.value=$('sound').checked?1:0;gain.connect(ctx.destination)
    a.monitor=gain;bot.attach(ctx,gain);group.push(a)
   }
+  if(!legacy)await Promise.all(group.map(async a=>{const signal=new AbortController().signal;await a.bot.dialogue.warm('',signal);await a.bot.dialogue.warm('',signal,'')}))
+  if(gen!==epoch)return
   if(pair&&wire==='pcm'){
    const [a,b]=group.map(x=>x.bot)
    // No transcript or model state crosses the wire. A gap caused by
@@ -223,6 +270,27 @@ $('wav').onclick=()=>{
  link.href=URL.createObjectURL(audio);link.download='talkbot.wav';link.click()
  setTimeout(()=>URL.revokeObjectURL(link.href),1500)
 }
+$('replay').onclick=async()=>{
+ const s=replaySession,capture=tape.capture();if(!s||!capture||exporting)return
+ exporting=true;controls()
+ try{
+  const {buildReplay}=await import('./replay.js')
+  const {audio,seconds,originMs}=capture
+  const events=s.events.map(e=>{if(e.kind!=='clip')return e;const {timing,...clip}=e;return {...clip,until:timing?.until??clip.samples}})
+  const blob=await buildReplay({audio,episode:{names:s.names,avatarIds:s.avatarIds,customFrames:s.customFrames,topic:s.topic,seconds,originMs,events,turns:[],jobs:s.jobs,modelInfo:s.modelInfo}})
+  const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='talkbot-replay.html';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500)
+ }catch(e){status('リプレイ保存エラー　'+String(e).slice(0,100))}finally{exporting=false;controls()}
+}
+$('asr-choice').onchange=async()=>{
+ const next=$('asr-choice').value;if(next===asrKind||switching)return
+ switching=true;reset(false);controls();const msg=$('asr-status');msg.textContent='音声認識モデルを準備中…'
+ try{
+  await disposeSecondary()
+  if(modelFiles){const name=asrFile(next);if(!modelFiles[name])modelFiles[name]=await acquireModel(name,null,(n,total)=>{msg.textContent=n===null?'モデル変換中…':`音声認識モデル ${Math.floor(n/total*100)}%`},undefined,()=>{})}
+  await api.switchASR(next,modelFiles);asrKind=next;rememberASR(next);report.asr=next;msg.textContent='音声認識モデル：'+next;status('待機中')
+ }catch(e){$('asr-choice').value=asrKind;msg.textContent='変更できませんでした。以前のモデルを維持：'+String(e.message??e).slice(0,100)}
+ finally{switching=false;controls()}
+}
 $('export').onclick=()=>{
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
@@ -243,7 +311,8 @@ $('compose').onsubmit=async e=>{
   controls()
   await setup()
   if(gen!==epoch)return
-  if(pair){tape=new Tape(limit?Infinity:300);tape.start(ctx);$('wav').textContent=limit?'音声保存':'直近5分を保存';$('wav').hidden=true}
+  if(pair)startReplay(q,limit?Infinity:300)
+  else if(!replaySession||replaySession.generation!==epoch)startReplay(q)
   $('msg').value='';bubble('',q,true)
   group[0].bot.writeText(q,{silent:!$('sound').checked&&(!pair||wire==='text')})
   if(!pair)$('msg').focus()
@@ -262,6 +331,7 @@ $('mic').onclick=async()=>{
   const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})
   if(gen!==epoch){s.getTracks().forEach(t=>t.stop());return}
   stream=s;mic=ctx.createMediaStreamSource(s)
+  if(!replaySession||replaySession.generation!==epoch)startReplay()
   group[0].bot.group=$('addressed').checked
   group[0].bot.listen(mic,projection);group[0].bot.prime();status('聞き取り中');controls()
  }catch(e){status('マイクを利用できません');stopMic();controls()}
@@ -285,11 +355,13 @@ function animate(){
 window.addEventListener('pagehide',()=>reset(false))
 show()
 try{
- const {open}=await import('./local.js')
- const files=pages?await (await import('./page-loader.js')).selectFiles():undefined
- const patched=document.body.dataset.runtime!=='stock'
+ const {open}=await import('./local.js');engineOpen=open
+ modelFiles=pages?await (await import('./page-loader.js')).selectFiles():undefined
+ asrKind=document.getElementById('model-asr')?.value??'vosk';$('asr-choice').value=asrKind
+ const patched=patchEnabled=document.body.dataset.runtime!=='stock'
  const loading=now()
- ;[api]=await Promise.all([open(threads,x=>{$('load').value=Math.round(100*x)},workers,files,patched),projection.ready])
+ primaryLegacy=!pages||!patched
+ ;[api]=await Promise.all([makeEngine(0,threads,primaryLegacy),projection.ready])
  Object.assign(report,{patched,projection:!pages,loadMs:Math.round(now()-loading)})
  // Warm the browser model once before accepting input: a cold completion
  // competes with streaming recognition and can block the actual response.
@@ -298,7 +370,8 @@ try{
   const warm=new (api.streamTurns?Flow:Dialogue)(api,cards[names[0]],0,tools,()=>{},()=>{})
   try{const signal=new AbortController().signal;await warm.prime(signal);if(api.staticCache)await warm.primeOverlap(signal).catch(e=>record('system','overlapCache',String(e)))}finally{warm.close()}
  }
- Object.assign(report,{workers,threads,tools:tools.map(t=>t.function.name),native,asr:api.asr,ready:true,readyMs:Math.round(now()-start)})
+ Object.assign(report,{workers,threads,tools:tools.map(t=>t.function.name),native,asr:api.asr,revision:!primaryLegacy,ready:true,readyMs:Math.round(now()-start)})
+ if(pages)rememberASR(asrKind)
  $('info').textContent='Gemma 4 E2B　/　CPU　/　WASM '+threads
  ready=true;$('load').hidden=true;status('待機中');controls()
 }catch(e){fail(e)}

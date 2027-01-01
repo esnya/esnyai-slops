@@ -1,20 +1,22 @@
-import {cachedModels,acquireModel,modelSources,missingBytes,sizeText} from './model-download.js'
+import {cachedModels,acquireModel,neededModels,missingBytes,sizeText} from './model-download.js'
 export const modelNames=['gemma4.gguf','japanese.tar.gz','yomi.gguf','words.tsv','tts.gguf']
+const aliases={'chibi-asr-v2-int8.gguf':'asr-v2.gguf','gemma-4-E2B-it-Q4_K_M.gguf':'gemma4.gguf','yomi-int4.gguf':'yomi.gguf','chibi-yomi-int4.gguf':'yomi.gguf','tts-int4.gguf':'tts.gguf','chibi-tts-int4.gguf':'tts.gguf'}
 
 // File objects are retained, not copied, read or sent over the network.
 export function partialModels(files){
  const result={}
  for(const file of files){
-  if(!modelNames.includes(file.name))continue
-  if(result[file.name])throw Error('同じ名前のファイルが複数あります：'+file.name)
-  if(!file.size)throw Error('空のファイルです：'+file.name)
-  result[file.name]=file
+  const name=aliases[file.name]??file.name
+  if(!modelNames.includes(name)&&name!=='asr-v2.gguf')continue
+  if(result[name])throw Error('同じ名前のファイルが複数あります：'+name)
+  if(!file.size)throw Error('空のファイルです：'+name)
+  result[name]=file
  }
  return result
 }
-export function selectedModels(files){
+export function selectedModels(files,kind='vosk'){
  const result=partialModels(files)
- const missing=modelNames.filter(name=>!result[name])
+ const missing=neededModels(kind).filter(name=>!result[name])
  if(missing.length)throw Error('不足：'+missing.join('、'))
  return result
 }
@@ -25,6 +27,8 @@ export function chooseModels(doc,manager,acquire=acquireModel){
  const start=doc.getElementById('model-start')
  const cancel=doc.getElementById('model-cancel')
  const msg=doc.getElementById('model-message')
+ const asr=doc.getElementById('model-asr'),kind=()=>asr?.value||'vosk'
+ try{const saved=globalThis.localStorage?.getItem('talkbot.asr');if(asr&&['chibi-v2','vosk'].includes(saved))asr.value=saved}catch{}
  section.hidden=false
  doc.getElementById('model-threads').textContent=globalThis.crossOriginIsolated
   &&navigator.hardwareConcurrency>2?'CPU 並列処理で実行します。'
@@ -34,7 +38,7 @@ export function chooseModels(doc,manager,acquire=acquireModel){
  let cache={},manual={},downloaded={},controller,valid=true
  const models=()=>({...downloaded,...manual})
  const update=()=>{
-  const bytes=missingBytes({...cache,...models()})
+  const bytes=missingBytes({...cache,...models()},kind())
   start.textContent=bytes?(Object.keys(models()).length?'不足分を取得して開始':'モデルを取得して開始')+'（最大 '+sizeText(bytes)+'）':Object.keys(manual).length?'モデルを読み込む':'保存済みのモデルで開始'
   start.disabled=!valid||!!controller
  }
@@ -46,6 +50,7 @@ export function chooseModels(doc,manager,acquire=acquireModel){
   }catch(e){manual={};valid=false;msg.textContent=e.message}
   update()
  })
+ asr?.addEventListener('change',update)
  cancel.addEventListener('click',()=>controller?.abort())
  update()
  const inspect=()=>cachedModels(manager).then(found=>{if(!controller){cache=found;update()}}).catch(()=>{})
@@ -55,12 +60,12 @@ export function chooseModels(doc,manager,acquire=acquireModel){
    if(!valid||controller)return
    controller=new AbortController()
    const {signal}=controller
-   start.disabled=input.disabled=true
+   start.disabled=input.disabled=true;if(asr)asr.disabled=true
    cancel.hidden=false
    let name=''
    try{
     // Obtain the small required files first. The largest file is last.
-    for(name of Object.keys(modelSources)){
+    for(name of neededModels(kind())){
      if(models()[name])continue
      msg.textContent=name+(cache[name]?' を確認中':' を取得中')
      downloaded[name]=await acquire(name,manager,(n,total)=>{
@@ -74,7 +79,7 @@ export function chooseModels(doc,manager,acquire=acquireModel){
     msg.textContent=signal.aborted?'取得を中止しました。':name+'：'+e.message+'。再試行するか手元のファイルを選択してください。'
    }finally{
     controller=undefined
-    input.disabled=false;cancel.hidden=true
+    input.disabled=false;if(asr)asr.disabled=false;cancel.hidden=true
     update()
    }
   })

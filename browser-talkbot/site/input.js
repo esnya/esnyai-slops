@@ -2,11 +2,18 @@
 // matches exactly one feed or end, even when Vosk itself ends a segment.
 export class Recognition {
  constructor(api,partial,final,fail){
-  this.pending=[];this.inflight=null;this.batch=api.asr==='moonshine'?2:batch
+  this.pending=[];this.inflight=null;this.batch=api.asr==='moonshine'?2:api.asr==='latent'?1:batch
   this.rec=api.listen(result=>{
-   if(!this.rec||!this.inflight)return
+   if(!this.rec)return
+   if(result.update){
+    const turn=this.ownerTurn
+    if(turn&&!turn.released)partial(turn,turn.parts.join('')+(result.partial||''),undefined,'')
+    return
+   }
+   if(!this.inflight)return
    const {turn,end,seal}=this.inflight;this.inflight=null
    this.nextWindowSamples=result.nextWindowSamples
+   if(result.ack){this.flush();return}
    if(turn.released){this.flush();return}
    if(result.text)turn.parts.push(result.text.replaceAll(' ',''))
    if(result.result)turn.words.push(...result.result)
@@ -35,17 +42,19 @@ export class Recognition {
   const next=this.pending[0]
   if(!next.end&&next.frames.length<this.batch&&this.pending.length===1)return
   const req=this.inflight=this.pending.shift()
+  if(!req.end)this.ownerTurn=req.turn
   if(req.end){if(req.reset)this.rec.reset();else this.rec.end();return}
   // A slow recognizer must not turn a long accumulated utterance into an
   // oversized WebSocket frame. Feed at most one second; preserve order and
   // keep the final marker behind every remaining PCM frame.
-  const frames=req.frames.splice(0,50)
+  const frames=req.frames.splice(0,this.batch===1?req.frames.length:50)
   if(req.frames.length)this.pending.unshift(req)
   const pcm=frames.length===1?frames[0]:new Float32Array(frames.length*320)
   if(frames.length>1)frames.forEach((f,i)=>pcm.set(f,i*320))
   req.encoderDue=Number.isFinite(this.nextWindowSamples)&&this.nextWindowSamples>0&&pcm.length>=this.nextWindowSamples
   this.rec.feed(pcm)
  }
+ hintEnding(turn,hint){if(this.ownerTurn===turn&&!turn.released)this.rec.hintEnding?.(hint)}
  finish(turn,seal){this.pending.push({turn,end:true,seal});this.flush()}
  // Response initiation owns the available text. Obsolete queued PCM must not compete with reply generation.
  // The in-flight request completes normally, then reset the recognizer before the next turn.
@@ -99,16 +108,24 @@ export function listen(bot,input,projection,peer){
  const capture=new AudioWorkletNode(bot.ctx,'capture',{numberOfInputs:2,outputChannelCount:[1]})
  const pre=[]
  let active,held,voiced=0,quiet=0,closed=false,generation=0
+ const latentSeals=[]
  const time=()=>bot.ctx.currentTime*1000
  const streaming=bot.api.streamTurns&&!bot.paired&&!bot.group
  const spoken=()=>bot.dialogue.context?bot.snapshot():bot.current?.hold?.spoken??bot.current?.queue.filter(e=>e.at<=bot.ctx.currentTime).at(-1)?.line
- function discard(turn){
+ function discard(turn,revised=false){
+  const d=turn?.preview
+  if(bot.api.unitCostAdmission&&revised&&d?.continuous&&d.startedAt!==undefined){
+   const window=time()-d.startedAt
+   if(!d.units?.length){turn.failedUnitWindow=Math.max(turn.failedUnitWindow??0,window);bot.emit("draftUnitMiss",{q:d.q,window,estimate:turn.failedUnitWindow})}
+   else turn.failedUnitWindow=0
+  }
   if(turn?.preview?.adopt&&!bot.dialogue.warm)turn.prefilled=turn.preview.q
+  if(turn?.preview?.continuous)bot.emit("draftRevoke",{q:turn.preview.q})
   turn?.preview?.controller.abort()
   if(turn)turn.preview=null
  }
  async function deliver(){
-  if(closed||!held||active||voiced||held.decision)return
+  if(closed||!held||active||voiced||held.decision||latentSeals.length)return
   const turn=held,plan=decide(turn)
   let releaseSpeech
   try{
@@ -146,6 +163,7 @@ export function listen(bot,input,projection,peer){
    plan.tail=Math.round(time()-turn.last)
    bot.emit('heard',plan)
    const draft=turn.preview?.adopt?turn.preview:undefined
+   if(draft?.continuous)bot.emit("draftAdopt",{q:draft.q})
    turn.preview=null
    bot.writeText(plan.q,{...plan,turn,draft,silent:bot.muted()})
   }else bot.emit('empty')
@@ -169,17 +187,44 @@ export function listen(bot,input,projection,peer){
   if(streaming&&!next.overlap&&!next.prefilled&&next.parts.length)
    bot.cachePrefix(next,next.parts.join(''),undefined,'segment')
  }
+ function startPrivate(turn,q,duration,evidence='revision'){
+  if(bot.prefill?.turn===turn)bot.prefill.abort()
+  const draft=turn.preview=bot.dialogue.draft(q,new AbortController(),voiceQuery(turn,q))
+  draft.continuous=true
+  draft.startedAt=time()
+  draft.readyPCM=turn.readyPCM??=new Map()
+  bot.emit('draftStart',{q,duration,evidence})
+  draft.run.catch(()=>{if(turn.preview===draft)discard(turn)})
+  bot.stage(draft)
+ }
  const rec=new Recognition(bot.api,(turn,q,stable,confirmed)=>{
   if(turn!==active)return
-  if(streaming&&q&&q!==turn.partial&&!turn.preview&&(!turn.overlap||turn.held)){
-   // Pure KV edits can be undone. Never sample a classifier on a partial.
-   const prefix=bot.api.asr==='moonshine'&&bot.dialogue.warm?q:cacheablePrefix(turn.partial,q,confirmed)
+  const revised=turn.preview&&q!==turn.partial
+  if(revised)discard(turn,true)
+  const continuous=bot.api.continuousDraft&&streaming&&!turn.overlap&&!turn.held
+  if(continuous&&q&&!held&&!bot.busy&&!bot.results.length&&!bot.dialogue.jobs.active.size){
+   const at=time(),changed=q!==turn.partial
+   if(changed){turn.revisionCadence=turn.revisionAt===undefined?0:at-turn.revisionAt;turn.revisionAt=at}
+   const duration=Math.max(turn.revisionCadence??0,at-(turn.revisionAt??at))
+   if(!turn.preview&&bot.dialogue.draft&&bot.api.admitDraft(duration,bot.api.unitCostAdmission?(turn.failedUnitWindow??0):0)){
+    startPrivate(turn,q,duration)
+   }else if(changed&&!turn.preview)bot.cachePrefix(turn,q,stable,'revision')
+  }else if(streaming&&q&&q!==turn.partial&&!turn.preview&&(!turn.overlap||turn.held)){
+   // Partial input is never a floor decision.
+   const prefix=['moonshine','latent'].includes(bot.api.asr)&&bot.dialogue.warm?q:cacheablePrefix(turn.partial,q,confirmed)
    if(prefix&&(bot.dialogue.warm||!turn.prefilled)){
-    // Reuse a scheduled KV edit in the acoustic pause. Include the latest
-    // suffix and reply boundary, without a new request or a sampled token.
+    // Outside a pause only prepare the common input. At a pause include
+    // the current suffix and generation boundary in the same request.
     // Response initiation still owns its own snapshot if the next partial repairs the tail.
     const boundary=quiet>=earliest&&!turn.overlap&&bot.api.staticCache
-    bot.cachePrefix(turn,boundary?q:prefix,stable,boundary?'boundary':confirmed===q?'confirmed':'revision')
+    // An idle voice slot can keep decoding the sealed prompt. Until
+    // adoption, neither playback nor a tool call can leave this draft.
+    if(boundary&&bot.api.asr==='vosk'&&!revised&&bot.dialogue.draft&&
+       !bot.prefill&&!bot.busy&&!held&&!bot.results.length&&!bot.dialogue.jobs.active.size){
+     const draft=turn.preview=bot.dialogue.draft(q,new AbortController(),voiceQuery(turn,q))
+     draft.run.catch(()=>{if(turn.preview===draft)discard(turn)})
+     bot.stage(draft)
+    }else bot.cachePrefix(turn,boundary?q:prefix,stable,boundary?'boundary':confirmed===q?'confirmed':'revision')
    }
   }
   if(turn.partial===q)return
@@ -188,8 +233,26 @@ export function listen(bot,input,projection,peer){
   turn.partial=q
   bot.emit('partial',q)
 
- },()=>{},error)
+ },turn=>{
+  if(bot.api.asr!=='latent')return
+  const i=latentSeals.indexOf(turn)
+  if(i>=0)latentSeals.splice(i,1)
+  if(turn.released||turn.generation!==generation||closed)return
+  turn.partial=turn.parts.join('')
+  const newer=latentSeals[0]??active
+  if(newer){join(turn,newer);turn.released=true;return}
+  seal(turn)
+ },error)
  function go(turn){
+  if(bot.api.asr==='latent'){
+   // While the real encoder/attention drain, newer input may already arrive.
+   // Keep the old turn private until final recognition owns its transcript.
+   latentSeals.push(turn);rec.finish(turn)
+   return
+  }
+  seal(turn)
+ }
+ function seal(turn){
   // Snapshot only completed streaming results at response initiation. A later ASR end,
   // correction or drain response cannot amend this logical conversation turn.
   const fixed=turn.parts.join('')
@@ -202,7 +265,7 @@ export function listen(bot,input,projection,peer){
   held=turn
   // No ASR response or reset acknowledgement on the speaking path.
   void deliver()
-  rec.release(turn)
+  if(bot.api.asr==='latent')turn.released=true;else rec.release(turn)
  }
  const accept=(mic,ref)=>{
   const p=vap.push(mic,ref)
@@ -235,6 +298,19 @@ export function listen(bot,input,projection,peer){
   const t=active
   // A gap in an attached PCM producer is not a pause in its voice.
   if(bot.sourceState?.()==='starved')quiet=0
+  if(t.preview&&!quiet&&!t.preview.continuous)discard(t)
+  // A quiet interval is an independent observation of available private work,
+  // not permission to speak. If no completed unit fitted previous ASR revision
+  // intervals, the real acoustic pause can still afford a new attempt. The
+  // next ASR revision cancels this draft exactly as before.
+  if(bot.api.unitCostSilence&&bot.api.continuousDraft&&streaming&&quiet&&!t.overlap&&!t.held&&!held&&!t.preview&&t.partial&&
+     !bot.busy&&!bot.results.length&&!bot.dialogue.jobs.active.size&&bot.dialogue.draft&&bot.api.admitDraft(quiet*20)){
+   startPrivate(t,t.partial,quiet*20,'acoustic-pause')
+  }
+  // A confident acoustic/turn prediction can defer *new* private attention
+  // work if its observed cost exceeds the remaining endpoint interval.
+  // PCM/latent still append; resumed speech clears the hint.
+  if(bot.api.asr==='latent')rec.hintEnding(t,{confident:quiet>0&&!!p&&p[1]>.85&&p[3]>.85,remaining:Math.max(0,(endpointFrames(p)-quiet)*20)})
   rec.push(t,[mic])
   if(sound){
    active.last=time()
@@ -258,12 +334,14 @@ export function listen(bot,input,projection,peer){
  }
  capture.port.onmessage=({data})=>accept(...data)
  input.connect(capture,0,0);bot.out.connect(capture,0,1);capture.connect(bot.ctx.destination)
- return {vap,get active(){return !!active},get waiting(){return !!held},
+ return {vap,get active(){return !!active},get waiting(){return !!held||!!latentSeals.length},
   // An explicit text input supersedes older microphone hypotheses, not
   // the recognizer or any new samples. Finish the previous PCM segment in
   // order, and reset the former recognizer stream without using its delayed result.
   supersede(){
    generation++
+   for(const turn of latentSeals){turn.released=true;discard(turn)}
+   latentSeals.length=0
    discard(held);discard(active);held?.decision?.abort();held=null
    pre.length=0;voiced=quiet=0
    if(active){

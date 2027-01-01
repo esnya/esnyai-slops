@@ -31,6 +31,7 @@ const interruptions=[
 export class Flow extends Dialogue {
  constructor(backend,card,...rest){
   super(backend,card,...rest)
+  this.filler=card.filler
   this.role=this.character+
    '声での会話。最新の発言を優先し、言い直しは最後の意図に従う。相手が知りたい具体的な答えから話し始めて、自然な一文で伝える。前置きや復唱は省く。聞き返されたら前の答えを言い直す。情報が足りなければ確認する。'+
    (this.tools.length===1&&this.tools[0].function.name==='clock'? '現在時刻を聞かれたらclock()を呼ぶ。結果は自動で読み上げる。':
@@ -125,7 +126,7 @@ export class Flow extends Dialogue {
   run.catch(()=>{})
   const floor=overlap?Promise.race([ready,run.then(()=>ready)]):undefined
   floor?.catch(()=>{})
-  return {q,query,allow,floor,controller,
+  return {q,query,allow,floor,controller,run,
    stage(fn){stage=fn;if(buffer)stage(buffer)},
    async adopt(signal,consume){
    const abort=()=>controller.abort()
@@ -144,6 +145,16 @@ export class Flow extends Dialogue {
   }}
  }
  overlapDraft(...args){return this.draft(...args)}
+ // An already audible, selected interjection is part of this assistant
+ // message, not a prior user instruction or another TTS unit. Caller must
+ // own the floor and have selected the speech-only branch before playback.
+ // No current live policy calls this opt-in research continuation yet.
+ async continueSpoken(q,heard,signal,consume){
+  if(!heard||heard!==this.filler)throw new InvalidSpeechProtocol()
+  const r=await this.generate(this.context(q),signal,consume,{open:true,slot:this.side,grammar:'root ::= '+plain,assistantPrefix:heard,unit:true})
+  if(r.calls.length)throw new InvalidSpeechProtocol()
+  return r
+ }
  async reply(q,lead,signal,consume,opts={}){
   if(!(opts.microphone||opts.voice)||opts.interrupted&&!opts.draft)return super.reply(q,lead,signal,consume,opts)
   const tx=opts.draft??this.draft(q,new AbortController(),q,undefined,opts.allow,!opts.microphone)

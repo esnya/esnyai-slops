@@ -27,12 +27,14 @@
  </form>
 </section></main>
 <dialog id="prefs">
+ <label>音声認識モデル<select id="asr-choice"><option value="chibi-v2" selected>Chibi ASR v2 INT8（既定）</option><option value="vosk">Vosk Japanese</option></select></label>
+ <p id="asr-status" role="status" aria-live="polite"></p>
  <form method="dialog"><h2>設定</h2><button aria-label="閉じる">✕</button></form>
  <label>名前を呼ばれた時だけ応答<input id="addressed" type="checkbox"></label>
  <label>読み上げ<input id="sound" type="checkbox" checked></label>
  <label>AI同士の接続<select id="link"><option value="pcm">音声</option><option value="text">テキスト</option></select></label>
  <label>発話数<select id="limit"><option>6</option><option selected>20</option><option>40</option><option>80</option><option value="0">無制限</option></select></label>
- <button id="export">ログ保存</button><button id="wav" hidden>音声保存</button><button id="clear">会話をリセット</button>
+ <button id="export">ログ保存</button><button id="wav" hidden>音声保存</button><button id="replay" hidden>リプレイHTML保存</button><button id="clear">会話をリセット</button>
  <small id="info"></small>
 </dialog>
 <dialog id="characterPrefs"><div class="dialog-header"><h2>キャラ設定</h2><button id="closeProfiles" type="button" aria-label="閉じる">×</button></div>

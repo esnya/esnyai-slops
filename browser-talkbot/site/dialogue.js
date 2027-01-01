@@ -155,7 +155,7 @@ export class Dialogue {
   if(lead)add('assistant',lead)
   return messages
  }
- async generate(messages,signal,consume,{slot=this.side,tools,toolChoice='auto',limit=96,grammar,prefill=false,open=false,unit=false,boundary=false}={}){
+ async generate(messages,signal,consume,{slot=this.side,tools,toolChoice='auto',limit=96,grammar,prefill=false,open=false,unit=false,boundary=false,assistantPrefix=''}={}){
   const request={messages,id_slot:slot,cache_prompt:true,max_tokens:limit,temperature:grammar?0:.35,top_p:.9,
    seed:17,repeat_penalty:messages[0]===this.voiceSystem?1:1.08,chat_template_kwargs:{enable_thinking:false},reasoning_format:'none'}
   if(tools?.length)Object.assign(request,{tools,tool_choice:toolChoice})
@@ -163,7 +163,8 @@ export class Dialogue {
   else if(limit===0){request.max_tokens=1;request.n_predict=0}
   if(grammar)request.grammar=grammar
   if(unit)request.voice_unit=true
-  if(open)request.open_prompt=openPrompt(messages,!prefill||boundary)
+  if(assistantPrefix&&(!open||prefill||boundary||tools?.length))throw new InvalidSpeechProtocol()
+  if(open)request.open_prompt=openPrompt(messages,!prefill||boundary)+assistantPrefix
   const calls=[]
   let text='',reason,timings
   const emit=token=>{text+=token;consume(token)}

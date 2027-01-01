@@ -77,7 +77,7 @@ export function recognizers(model,warm=warmRecognition){
   },
   listen(receive){
    return reuseRecognizer(ready.shift()??new model.KaldiRecognizer(16000),receive)
-  }
+  },close(){for(const r of ready)r.remove();ready.length=0;model.terminate?.()}
  }
 }
 
@@ -108,16 +108,27 @@ export async function loadLocal(engine,url,opts){
 
 // One WASM worker and four logical slots per model. A split test divides
 // the existing thread budget. Model weights and KV memory are independent.
-async function decoder(threads,progress,files){
- const {Wllama}=await import('./lib/engine.js')
- const engine=new Wllama({default:new URL('./lib/wllama.wasm',import.meta.url).href})
+async function decoder(threads,progress,files,revision){
+ const {Wllama}=await import(revision?.runtime?.engine??'./lib/engine.js')
+ const engine=new Wllama({default:new URL(revision?.runtime?.wasm??'./lib/wllama.wasm',import.meta.url).href})
+ if(revision&&typeof engine.revision!=='function')throw Error('dedicated revision WASM required')
  const config={
-   prefill_assistant:true,n_gpu_layers:0,n_threads:threads,n_parallel:4,n_ctx:4096,n_batch:128,n_cache_reuse:16,swa_full:true,cache_idle_slots:false,
+   prefill_assistant:true,n_gpu_layers:0,n_threads:threads,n_parallel:revision?2:4,n_ctx:4096,n_batch:128,n_cache_reuse:16,swa_full:true,cache_idle_slots:false,
    progressCallback:({loaded,total})=>progress(loaded/total)
   }
- if(files)await engine.loadModel([files["gemma4.gguf"]],config)
- else await loadLocal(engine,new URL("./models/gemma4.gguf",import.meta.url).href,config)
- return ownSlots((body,signal,onData)=>{
+ try{
+  if(files)await engine.loadModel([files["gemma4.gguf"]],config)
+  else await loadLocal(engine,new URL("./models/gemma4.gguf",import.meta.url).href,config)
+ }catch(e){await engine.exit().catch(()=>{});throw e}
+ if(revision){
+  const {createRevisionRoleDecoder}=await import('./revision-role-decoder.js')
+  const roles=createRevisionRoleDecoder(engine,{threads,activeInput:()=>!!revision.state?.().activeInput,urgentFloor:()=>!!revision.state?.().urgentFloor,priority:revision.priority,
+   record:revision.record,mark:revision.mark})
+  await roles.reset()
+   revision.admitDraft=roles.admitDraft
+  return Object.assign(roles.decode,{setThreads:roles.setThreads,async close(){await roles.finished();await engine.exit()}})
+ }
+ const run=ownSlots((body,signal,onData)=>{
    if(body.open_prompt===undefined){
     const {open_prompt,...chat}=body
     return engine.createChatCompletion({...chat,stream:true,abortSignal:signal,onData})
@@ -128,36 +139,65 @@ async function decoder(threads,progress,files){
     if(v)v.delta={content:v.text??''}
     onData(r)
    }})
-  })
+ })
+ return Object.assign(run,{close:()=>engine.exit()})
 }
 
-export async function open(threads,progress,workers=1,files,patched=true){
+export async function open(threads,progress,workers=1,files,patched=true,research={}){
+ // Non-default one-character voice research candidate; public calls unchanged.
+ // The dedicated revision actor owns voice and floor slots only.
+ const revision=research.revisionRoles?{...research.revisionRoles,state:null}:null
+ if(revision&&workers!==1)throw Error('revision role mode requires one voice worker')
  if(![1,2].includes(workers)||threads%workers)throw Error('invalid decoder allocation')
  const voices=openVoices(files)
- const asrPromise=(async()=>{
+ async function loadASR(kind,provided=files){
+  if(kind==='chibi-v2'){
+   const {openChibi}=await import('./chibi-asr.js')
+   const model=provided?.['asr-v2.gguf']??(!provided?await fetch(new URL('./models/asr-v2.gguf',import.meta.url)).then(r=>{if(!r.ok)throw Error('Chibi model unavailable');return r.blob()}):null)
+   const pool=openChibi(model,research.asrTrace);try{await pool.prepare(1);return pool}catch(e){pool.close();throw e}
+  }
+  if(kind!=='vosk')throw Error('unsupported ASR model')
   await import('./lib/vosk.js')
-  const source=files?URL.createObjectURL(files['japanese.tar.gz']):new URL('./models/japanese.tar.gz',import.meta.url).href
+  if(provided&&!provided['japanese.tar.gz'])throw Error('Vosk model unavailable')
+  const source=provided?URL.createObjectURL(provided['japanese.tar.gz']):new URL('./models/japanese.tar.gz',import.meta.url).href
   let model
   try{
    model=await new Promise((resolve,reject)=>{
     const m=new Vosk.Model(source,-1)
-    m.on('load',r=>r.result?resolve(m):reject(Error('Vosk load failed')))
-    m.on('error',r=>reject(Error(r.error||'Vosk load failed')))
+    m.on('load',r=>{if(r.result)resolve(m);else{m.terminate?.();reject(Error('Vosk load failed'))}})
+    m.on('error',r=>{m.terminate?.();reject(Error(r.error||'Vosk load failed'))})
    })
-  }finally{if(files)URL.revokeObjectURL(source)}
-  const pool=recognizers(model,files?async()=>null:undefined)
+  }finally{if(provided)URL.revokeObjectURL(source)}
+  const pool=recognizers(model,provided?async()=>null:undefined)
   await pool.prepare(1)
   return pool
- })()
+ }
+ let asrKind=research.asrKind??'vosk'
+ const asrPromise=loadASR(asrKind)
  const fractions=Array(workers).fill(0)
- const [asr,models]=await Promise.all([asrPromise,Promise.all(fractions.map((_,i)=>
-  decoder(threads/workers,x=>{fractions[i]=x;progress(fractions.reduce((sum,n)=>sum+n,0)/workers)},files)
+ const results=await Promise.allSettled([asrPromise,Promise.allSettled(fractions.map((_,i)=>
+  decoder(threads/workers,x=>{fractions[i]=x;progress(fractions.reduce((sum,n)=>sum+n,0)/workers)},files,revision)
  )),voices.ready])
+ const modelResults=results[1].value??[],failure=results.find(r=>r.status==='rejected')??modelResults.find(r=>r.status==='rejected')
+ if(failure){results[0].value?.close?.();voices.close();await Promise.allSettled(modelResults.filter(r=>r.status==='fulfilled').map(r=>r.value.close()));throw failure.reason}
+ let asr=results[0].value;const models=modelResults.map(r=>r.value)
  return {
-  streamTurns:true,asr:'vosk',prefillAtLoad:true,playbackBackpressure:true,staticCache:patched,protocolGuard:true,
-  prepareInputs:asr.prepare,listen:asr.listen,speak:voices.speak,
+  streamTurns:true,get asr(){return asrKind},prefillAtLoad:true,playbackBackpressure:true,staticCache:patched,protocolGuard:true,
+  prepareInputs:n=>asr.prepare(n),listen(receive,fail){
+   if(asrKind!=='vosk'||!research.asrTrace)return asr.listen(receive,fail)
+   const rec=asr.listen(v=>{research.asrTrace('asr-response',v);receive(v)},fail)
+   return {...rec,feed(data){research.asrTrace('asr-feed',{samples:data.length});rec.feed(data)}}
+  },speak:voices.speak,
+  async switchASR(kind,provided){if(revision?.state)throw Error('detach the talker before changing ASR');if(kind===asrKind)return;const candidate=await loadASR(kind,provided);const old=asr;asr=candidate;asrKind=kind;old.close?.()},
+  setThreads:n=>{if(revision)models[0].setThreads(n)},async close(){asr.close?.();voices.close();await Promise.all(models.map(x=>x.close()))},
   workers,threads,prefixBatch:5,
+  ...(revision?{continuousDraft:revision.continuousDraft===true,unitCostAdmission:revision.unitCostAdmission===true,unitCostSilence:revision.unitCostAdmission===true&&revision.unitCostSilence===true,admitDraft(ms,failedWindow){return revision.admitDraft(ms,failedWindow)},bindRevisionRoleState(getter){
+   if(revision.state)throw Error('revision role mode supports one attached talker')
+   revision.state=getter
+   return()=>{if(revision.state===getter)revision.state=null}
+  }}:{}),
   decode(body,signal,onData,side=body.id_slot===1?1:0){
+   if(revision&&side!==0)throw Error('revision role mode does not support another character')
    return models[side%workers](body,signal,onData)
   }
  }
