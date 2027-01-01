@@ -20,7 +20,7 @@ export function createRoleActor(){
 }
 export function createRevisionRoleDecoder(engine,{threads,activeInput,urgentFloor,priority=true,epoch=()=>performance.timeOrigin+performance.now(),record=()=>{},mark=()=>{}}){
  if(typeof engine.revision!=='function')throw Error('dedicated revision WASM required')
- const actor=createRoleActor(),owners=[Promise.resolve(),Promise.resolve()];let activeThreads=threads,budget=threads,lastPrefill=null,lastStep=null
+ const actor=createRoleActor(),owners=[Promise.resolve(),Promise.resolve()];let activeThreads=threads,budget=threads,lastPrefill=null,lastStep=null,prefillPerToken=null
  async function reset(){
   await Promise.all(owners);await engine.revision({op:'reset',seq:0});await engine.revision({op:'reset',seq:1});
   await engine.revision({op:'threads',count:threads,seq:0});activeThreads=threads
@@ -53,7 +53,10 @@ export function createRevisionRoleDecoder(engine,{threads,activeInput,urgentFloo
     const queued=epoch();
     return actor.submit(seq,async()=>{
      signal?.throwIfAborted();const start=epoch(),r=await engine.revision({...body,seq});
-     j.ops.push({kind:body.op,queued,start,end:epoch(),...r});return r
+     const end=epoch();j.ops.push({kind:body.op,queued,start,end,...r})
+     if(seq===0&&body.op==='prefill'&&r.evaluated)prefillPerToken=(end-start)/r.evaluated
+     if(seq===0&&body.op==='step')lastStep=end-start
+     return r
     })
    }
    const desired=budget
@@ -71,7 +74,16 @@ export function createRevisionRoleDecoder(engine,{threads,activeInput,urgentFloo
    signal?.throwIfAborted()
    const trim=await op({op:'revise',tokens,sampling:{seed:rest.seed,temperature:rest.temperature,top_p:rest.top_p,repeat_penalty:rest.repeat_penalty,grammar:rest.grammar}})
    let remaining=trim.pending,promptMs=0,evaluated=0
-   while(remaining){a=epoch();const r=await op({op:'prefill',limit:remaining});promptMs+=epoch()-a;remaining=r.remaining;evaluated+=r.evaluated}
+   // The revocable voice prefix has an actual operation boundary, not an
+   // artificial ASR chunk. Limit service time to approximately one observed
+   // decode step, amortizing the measured dispatch floor over at least eight
+   // tokens before adding interrupt points. Final work and cold startup remain batches.
+   while(remaining){
+    const quantum=rest.max_tokens===0&&activeInput()&&prefillPerToken!==null
+     ?Math.max(8,Math.floor((lastStep??100)/prefillPerToken)):remaining
+    a=epoch();const r=await op({op:'prefill',limit:Math.min(remaining,quantum)})
+    promptMs+=epoch()-a;remaining=r.remaining;evaluated+=r.evaluated
+   }
    let count=0,decodeMs=0,reason=rest.max_tokens?'length':'stop';const utf8=new TextDecoder()
    for(let i=0;i<(rest.max_tokens??0);i++){
     a=epoch();const r=await op({op:'step'});decodeMs+=epoch()-a;count++;signal?.throwIfAborted()
@@ -82,8 +94,15 @@ export function createRevisionRoleDecoder(engine,{threads,activeInput,urgentFloo
    data({choices:[{finish_reason:reason}],timings:{cache_n:trim.retained,prompt_n:evaluated,prompt_ms:promptMs,predicted_n:count,predicted_ms:decodeMs}})
   }catch(e){j.error=String(e);j.aborted=!!signal?.aborted;throw e}
   finally{j.end=epoch();
-   if(seq===0){for(const o of j.ops){if(o.kind==='prefill')lastPrefill=o.end-o.start;else if(o.kind==='step')lastStep=o.end-o.start}}
+   if(seq===0){
+    const prefill=j.ops.filter(o=>o.kind==='prefill')
+    if(prefill.length&&!j.aborted)lastPrefill=prefill.reduce((sum,o)=>sum+o.end-o.start,0)
+   }
    signal?.removeEventListener('abort',abort);releaseOwner();releaseUrgency()}
  }
- return {decode,reset,setThreads(n){if(!Number.isInteger(n)||n<1||n>threads)throw Error('invalid thread budget');budget=n},admitDraft(ms,failedWindow=0){return lastPrefill!==null&&ms>Math.max(lastPrefill,failedWindow)+(lastStep??0)},finished:()=>Promise.all(owners)}
+ return {decode,reset,setThreads(n){if(!Number.isInteger(n)||n<1||n>threads)throw Error('invalid thread budget');budget=n},admitDraft(ms,failedWindow=0){return lastPrefill!==null&&ms>Math.max(lastPrefill,failedWindow)+(lastStep??0)},estimateVoiceWait(fragments){
+   // Estimate only the work whose cost this engine has actually observed.
+   if(lastStep===null)return null
+   return Math.max(0,fragments)*lastStep
+  },finished:()=>Promise.all(owners)}
 }

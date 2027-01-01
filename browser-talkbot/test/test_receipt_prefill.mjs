@@ -87,3 +87,27 @@ for(const reason of ['idle','other','overlap','silent','unclear','missing','stag
   bot.stop();await task;bot.dialogue.close()
  })
 }
+test('revision mode does not cue at a tentative endpoint; actual continuing reply can use the idle output bus',async()=>{
+ const {bot}=fixture('')
+ const events=[],turn={parts:['将来について']}
+ bot.card={...bot.card,voice:'mio',filler:'えっと、'}
+ bot.api.staticCache=true
+ bot.api.sample=()=>new Float32Array(8000)
+ bot.api.estimateVoiceWait=()=>800
+ bot.emit=(k,v)=>events.push([k,v])
+ let send,finish
+ bot.api.decode=async(body,signal,cb)=>{
+  send=content=>cb({choices:[{delta:{content}}]})
+  await new Promise(r=>finish=r)
+  cb({choices:[{finish_reason:'stop'}]})
+ }
+ const task=bot.writeText('将来について',{turn,tail:480})
+ await step()
+ assert.ok(send)
+ assert.equal(events.some(([k])=>k==='filler'),false)
+ send('未来');await step()
+ assert.equal(events.some(([k])=>k==='filler'),false)
+ send('都市');await step()
+ assert.equal(events.filter(([k])=>k==='filler').length,1)
+ bot.stop();finish();await task;bot.dialogue.close()
+})

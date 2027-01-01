@@ -125,7 +125,7 @@ async function decoder(threads,progress,files,revision){
   const roles=createRevisionRoleDecoder(engine,{threads,activeInput:()=>!!revision.state?.().activeInput,urgentFloor:()=>!!revision.state?.().urgentFloor,priority:revision.priority,
    record:revision.record,mark:revision.mark})
   await roles.reset()
-   revision.admitDraft=roles.admitDraft
+   revision.admitDraft=roles.admitDraft;revision.estimateVoiceWait=roles.estimateVoiceWait
   return Object.assign(roles.decode,{setThreads:roles.setThreads,async close(){await roles.finished();await engine.exit()}})
  }
  const run=ownSlots((body,signal,onData)=>{
@@ -191,7 +191,7 @@ export async function open(threads,progress,workers=1,files,patched=true,researc
   async switchASR(kind,provided){if(revision?.state)throw Error('detach the talker before changing ASR');if(kind===asrKind)return;const candidate=await loadASR(kind,provided);const old=asr;asr=candidate;asrKind=kind;old.close?.()},
   setThreads:n=>{if(revision)models[0].setThreads(n)},async close(){asr.close?.();voices.close();await Promise.all(models.map(x=>x.close()))},
   workers,threads,prefixBatch:5,
-  ...(revision?{continuousDraft:revision.continuousDraft===true,unitCostAdmission:revision.unitCostAdmission===true,unitCostSilence:revision.unitCostAdmission===true&&revision.unitCostSilence===true,admitDraft(ms,failedWindow){return revision.admitDraft(ms,failedWindow)},bindRevisionRoleState(getter){
+  ...(revision?{continuousDraft:revision.continuousDraft===true,unitCostAdmission:revision.unitCostAdmission===true,unitCostSilence:revision.unitCostAdmission===true&&revision.unitCostSilence===true,admitDraft(ms,failedWindow){return revision.admitDraft(ms,failedWindow)},estimateVoiceWait(n){return revision.estimateVoiceWait(n)},bindRevisionRoleState(getter){
    if(revision.state)throw Error('revision role mode supports one attached talker')
    revision.state=getter
    return()=>{if(revision.state===getter)revision.state=null}

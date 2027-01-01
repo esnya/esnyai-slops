@@ -18,3 +18,10 @@ test('an enumeration can stream the first item; partial kana greetings, units an
   }
  }
 })
+test('a real pending lexical release is already known before the next word',()=>{
+ const units=[],plan=new SpeechPlan(true,true),emit=t=>units.push(t)
+ plan.push('雨',emit);assert.equal(plan.awaitingWord(),false)
+ plan.push('が',emit);assert.equal(plan.awaitingWord(),true)
+ plan.push('降',emit);assert.deepEqual(units,['雨が'])
+ assert.equal(plan.awaitingWord(),false)
+})

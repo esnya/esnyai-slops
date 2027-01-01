@@ -2,6 +2,13 @@
 // particle. A bare character at the end of a token can still be inside
 // an unfinished word. Look at the following word before opening Yomi.
 const words=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ja',{granularity:'word'}):null
+function leadBoundary(p,left,refill){
+ if(p==='を')return 'letter'
+ if(!/[\p{Script=Han}\p{Script=Katakana}ー]に?$/u.test(left))return ''
+ if(p==='は'||p==='が')return 'letter'
+ if(p==='に'||p==='と'||refill&&/^(で|から|まで)$/u.test(p))return 'content'
+ return ''
+}
 function phraseEnd(s,refill){
  if(!words||!refill&&!/[にとがをは]\p{Letter}/u.test(s))return
  let previous
@@ -10,12 +17,8 @@ function phraseEnd(s,refill){
   if(previous&&previous.index>0&&(!refill||/^[\p{Script=Han}\p{Script=Katakana}]/u.test(word.segment))){
    const p=previous.segment
    const left=s.slice(0,previous.index),right=word.segment
-   if(p==='を'&&/^\p{Letter}/u.test(right))return word.index
-   // Short all-kana prefixes can still be part of a greeting or verb.
-   if(/[\p{Script=Han}\p{Script=Katakana}ー]に?$/u.test(left)){
-    if((p==='は'||p==='が')&&/^\p{Letter}/u.test(right))return word.index
-    if((p==='に'||p==='と'||(refill&&/^(で|から|まで)$/u.test(p)))&&/^[\p{Script=Han}\p{Script=Katakana}]/u.test(right))return word.index
-   }
+   const kind=leadBoundary(p,left,refill)
+   if(kind==='letter'&&/^\p{Letter}/u.test(right)||kind==='content'&&/^[\p{Script=Han}\p{Script=Katakana}]/u.test(right))return word.index
   }
   previous=word
  }
@@ -36,6 +39,14 @@ function completeUnit(s,token){
 }
 export class SpeechPlan {
  constructor(lead=false,live=false){this.buffer='';this.lead=lead;this.live=live}
+ // A currently complete left phrase may release on the very next word.
+ // The predictive cue must not occupy its playback slot. This uses the
+ // same lexical boundary as actual speech, not a second text classifier.
+ awaitingWord(){
+  if(!this.lead||!this.live||!words||!this.buffer)return false
+  const end=words.segment(this.buffer).containing(this.buffer.length-1)
+  return !!(end?.isWordLike&&end.index>0&&leadBoundary(end.segment,this.buffer.slice(0,end.index),false))
+ }
  push(token,release,refill=false){
   this.buffer+=token
   // A complete noun phrase + particle followed by the start of the next
